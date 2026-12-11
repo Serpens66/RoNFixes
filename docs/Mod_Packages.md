@@ -38,16 +38,33 @@ Run `RoNFixesMods.exe` next to the installed RoNFixes launcher. Give it only the
 .\RoNFixesMods.exe compare .\match.ronmods .\peer.ronmods
 ~~~
 
+Pass several peer snapshots to `compare` for one report. Each report section identifies its peer, and any gameplay difference makes the command return 2.
+
 For a useful comparison, supply the additional gameplay inputs present in the session:
 
 - `--file LOGICAL_NAME FILE` records the SHA-256 of a selected scenario, BHS script or resolved rule file. Use the same slash-separated logical name on each machine.
 - `--setting ID VALUE` records a synchronized gameplay option using the same stable ID and canonical value on each peer. Keep local preferences outside the snapshot.
 - `--feature ID CONTRACT` records a relevant active RoNFixes or external feature and the version of its behavior contract. The status API can tell a native mod what RoNFixes installed locally.
-- `--artifact FILE` binds the snapshot to the final save or replay file. `verify-artifact SNAPSHOT FILE` checks that association. Capture after the game finishes writing the artifact. The tool leaves the save or replay intact and creates an immutable sidecar at the path you supply to `capture`.
+- `--artifact FILE` binds the snapshot to the final save or replay file. `verify-artifact SNAPSHOT FILE` checks that association. Capture after the game finishes writing the artifact. The tool holds the file open against concurrent writes and renames while hashing it, leaves its contents intact and creates an immutable sidecar at the path you supply to `capture`.
 
 The comparison detects missing or extra networked packages, versions, mode disagreements, selected order, dependency contracts, changed package files and the declared session inputs. It reports differences in both directions. Result codes are `0` for a match, `2` for a difference and `1` for invalid input or an I/O failure. Unsynchronized UI preferences and client-side package versions do not change the networked package fingerprint. Put gameplay changes and optional cosmetic changes in separate packages if you want to vary the cosmetics independently. Review entries that overlap across client-side and networked packages.
 
 In-game Mod Details shows the new metadata for packages discovered by the existing additive feature. The package tool and snapshots work independently of game mode. Automatic collection of resolved gameplay state, lobby acknowledgement, save/replay association and native event delivery require integration with the corresponding engine paths. The current tool operates on explicit selections and final artifacts. Enable [engine observation](Mod_Observation.md) for additional evidence about actual file consumption and context transitions.
+
+### Start a native plugin
+
+A trusted, installed Win32 DLL can opt into the launcher's startup and managed reload. For a profile named `RoNFixes.ini`, place `example.dll` in the `plugins` directory next to that INI and add the following section to the profile.
+
+~~~ini
+[plugins]
+example=true
+~~~
+
+Use the [V1 C header](../include/RoNFixes/plugins.h) and export the undecorated `RoNFixesGetPluginV1`. Its identifier must match the configured DLL name. Use lowercase ASCII letters, digits and underscores. Supply the plugin version and the same NetworkMode semantics as a data package. RoNFixes records these declarations at startup.
+
+Keep the DLL entry point and the descriptor function free of game changes. The launcher pauses before the native entry point. RoNFixes first validates its hook plans, checks the plugin declarations and invokes each `prepare` callback. Use this stage to check data, executable identity and hook-site expectations. After its own hooks are installed, RoNFixes invokes `start` before releasing the game. A nonzero result from either stage refuses startup. Each stage can read the executable and profile paths during its call. Startup order within each stage is by plugin ID. Started code stays loaded for the life of the game process.
+
+Set `required_feature` to an installed RoNFixes feature that the plugin depends on. An optional `exclusive_capability` identifies a service with one owner, for example `extra_nation`. RoNFixes refuses duplicate claims and claims already owned by an active built-in feature. A plugin that modifies native code still checks its own target bytes before applying changes in `start`. The loader finds explicitly enabled DLLs next to the profile. A managed reload uses the same profile.
 
 ### Prepare a native rules file
 
@@ -77,3 +94,7 @@ Mit `RoNFixesMods.exe inspect` prüfst du eine ausdrücklich ausgewählte Liste 
 Mit `build-rules` lassen sich Regelfragmente vor dem Spielstart in eine vollständige native `Data/rules.xml` schreiben. So kann dieselbe Datei über die normale RoN-Paketauflösung genutzt werden. Der Befehl meldet Konflikte und schützt vorhandene Dateien mit anderem Inhalt.
 
 Mit `--artifact` lässt sich die Momentaufnahme an den fertig geschriebenen Spielstand oder Replay binden. `verify-artifact` prüft die Dateizuordnung. Die Snapshot-Datei liegt getrennt vom Spielstand. Der Vergleich wirkt auf die expliziten Eingaben. Die automatische Erfassung aus dem laufenden Spiel und die Prüfung aller Lobby-Teilnehmer sind eigenständige Engine-Integrationen.
+
+## Native Plugins
+
+Eine vertrauenswürdige Win32-DLL kann über `[plugins]` im Profil für den Spielstart und „Assets neu laden“ aktiviert werden. Bei `example=true` lädt RoNFixes die Datei `plugins/example.dll` relativ zur verwendeten INI. Der C-Header definiert die Vorprüfung, den Startaufruf und die optionale Reservierung eines Dienstes wie `extra_nation` für genau einen Anbieter. Die Prüfung aller Plugin-Deklarationen erfolgt vor dem ersten RoNFixes-Hook. Erst nach erfolgreichem Bootstrap gibt der Launcher das Spiel frei. [V1-Header](../include/RoNFixes/plugins.h) · [Ablauf und Profilbeispiel](#start-a-native-plugin)

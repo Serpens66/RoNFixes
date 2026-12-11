@@ -32,6 +32,7 @@
 #include "features.hpp"
 #include "module.hpp"
 #include "platform.hpp"
+#include "plugins.hpp"
 #include <RoNFixes/camera_zoom.h>
 #include <algorithm>
 #include <atomic>
@@ -153,6 +154,16 @@ extern "C" DWORD WINAPI RoNFixesInitialize(void* opaque) noexcept {
         try { config=rf::load_config(request.config_path); }
         catch(const std::exception& ex) { log.write(std::string("Configuration rejected: ")+ex.what()); return static_cast<DWORD>(rf::Status::configuration_error); }
         rf::FeatureSnapshot features(config);
+        rf::NativePlugins plugins(path, request.config_path);
+        const auto prepare_plugins = [&]() {
+            features.apply_bundles();
+            try { plugins.prepare(config, features, log); }
+            catch (const std::exception& ex) {
+                log.write(std::string("Plugin preflight rejected: ") + ex.what());
+                return false;
+            }
+            return true;
+        };
 #ifndef RONFIXES_TEST_HOST
         if (config.enabled("mod_observation")) rf::mods::initialize_mod_observation(path.parent_path());
         // Declared first: failed installation destroys hook managers before the observer.
@@ -173,12 +184,13 @@ extern "C" DWORD WINAPI RoNFixesInitialize(void* opaque) noexcept {
         const std::vector<std::uint8_t> expected{0xb8,0x07,0,0,0,0xc3};
         const std::string_view probe_feature = config.enabled("multiplayer_search_recovery")
             ? "multiplayer_search_recovery" : config.enabled("farther_zoom") ? "farther_zoom" : "";
+        if (!probe_feature.empty()) features.mark_active(probe_feature);
+        if (!prepare_plugins()) return static_cast<DWORD>(rf::Status::plugin_error);
         if (!probe_feature.empty()) {
             rf::HookRequest probe{"fixture_target",static_cast<std::uint32_t>(pointer-reinterpret_cast<std::uint8_t*>(host)),expected,rf::HookKind::inline_hook,reinterpret_cast<void*>(probe_destination)};
             probe.feature_id = probe_feature;
             try { manager->install("fixture_probe",std::span(&probe,1)); }
             catch(const std::exception& ex) { log.write(std::string("Hook rejected: ")+ex.what()); return static_cast<DWORD>(rf::Status::hook_error); }
-            features.mark_active(probe_feature);
             log.write("Test fixture hook installed; this DLL cannot authorize a game build");
         }
 #else
@@ -554,6 +566,7 @@ extern "C" DWORD WINAPI RoNFixesInitialize(void* opaque) noexcept {
             if(proxy_manager) proxy_manager->validate(proxy_requests);
             if(net_manager) net_manager->validate(net_requests);
             if(sdk_manager) sdk_manager->validate(sdk_requests);
+            if (!prepare_plugins()) return static_cast<DWORD>(rf::Status::plugin_error);
             for(const auto& plan:plans) { manager->install(plan.id,plan.requests); log.write(plan.id+": active"); }
             if(proxy_manager) {
                 proxy_manager->install("multiplayer_proxy",proxy_requests);
@@ -610,7 +623,11 @@ extern "C" DWORD WINAPI RoNFixesInitialize(void* opaque) noexcept {
             if(sdk_manager) sdk_manager->install("multiplayer_handle_uniqueness",sdk_requests);
         } catch(const std::exception& ex) { log.write(std::string("Hook rejected; rolling back: ")+ex.what()); return static_cast<DWORD>(rf::Status::hook_error); }
 #endif
-        features.apply_bundles();
+        try { plugins.start(log); }
+        catch (const std::exception& ex) {
+            log.write(std::string("Plugin startup rejected: ") + ex.what());
+            return static_cast<DWORD>(rf::Status::plugin_error);
+        }
         HMODULE pinned{};
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
             reinterpret_cast<LPCWSTR>(&RoNFixesInitialize),&pinned)) return static_cast<DWORD>(rf::Status::internal_error);

@@ -47,6 +47,12 @@ static int before_bootstrap(const wchar_t* probe_path) {
 int wmain(int argc, wchar_t** argv) {
     if (argc == 3 && std::wstring_view(argv[1]) == L"--api-before-bootstrap") return before_bootstrap(argv[2]);
     std::wstring_view scenario = argc == 5 ? argv[4] : L"";
+    if (scenario == L"--native-plugin") {
+        const auto module = GetModuleHandleW(L"fixture_plugin.dll");
+        const auto phase = module ? reinterpret_cast<LONG (WINAPI*)()>(
+            GetProcAddress(module, "RoNFixesFixturePluginStage")) : nullptr;
+        return phase && phase() == 2 && RoNFixesFixtureTarget() == 7 ? 0 : 27;
+    }
     const bool all_off = scenario == L"--all-off";
     const bool search_bundle = scenario == L"--search-bundle";
     if ((!all_off && !search_bundle && argc != 4) || std::wstring_view(argv[1]) != L"space argument"

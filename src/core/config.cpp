@@ -24,15 +24,21 @@ Config parse_config(std::string_view text) {
         if (line.empty() || line.front() == '#' || line.front() == ';') continue;
         if (line.front() == '[' && line.back() == ']') {
             section = trim(line.substr(1, line.size() - 2));
-            if (section != "fixes") throw std::runtime_error("Unknown configuration section");
+            if (section != "fixes" && section != "plugins") throw std::runtime_error("Unknown configuration section");
             continue;
         }
         auto split = line.find('=');
-        if (section != "fixes" || split == line.npos) throw std::runtime_error("Invalid configuration line");
+        if (section.empty() || split == line.npos) throw std::runtime_error("Invalid configuration line");
         std::string key(trim(line.substr(0, split))); auto value = trim(line.substr(split + 1));
-        if (!result.fixes.contains(key) || !assigned.insert(key).second) throw std::runtime_error("Unknown or duplicate fix: " + key);
+        if (section == "fixes" && (!result.fixes.contains(key) || !assigned.insert(key).second))
+            throw std::runtime_error("Unknown or duplicate fix: " + key);
         if (value != "true" && value != "false") throw std::runtime_error("Expected true or false for " + key);
-        result.fixes[key] = value == "true";
+        if (section == "plugins") {
+            if (!valid_feature_id(key) || !result.plugins.emplace(key, value == "true").second)
+                throw std::runtime_error("Invalid or duplicate plugin: " + key);
+        } else {
+            result.fixes[key] = value == "true";
+        }
     }
     for (const auto& feature : features) {
         if (!result.enabled(feature.id)) continue;

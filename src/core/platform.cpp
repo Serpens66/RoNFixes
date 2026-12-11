@@ -151,6 +151,24 @@ std::string file_sha256(const std::filesystem::path& path) {
     if (!input.eof() || input.bad()) throw std::runtime_error("File read failed: " + utf8(path.wstring()));
     return hash.finish();
 }
+std::string stable_file_sha256(const std::filesystem::path& path) {
+    // Used out of process on finished artifacts. Hold the same file open and
+    // reject a live writer or rename for the duration of the hash.
+    Handle file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+        OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+    if (!file) throw std::runtime_error("Cannot open a stable file: " + utf8(path.wstring()));
+    if (GetFileType(file.get()) != FILE_TYPE_DISK)
+        throw std::runtime_error("Expected a file on disk: " + utf8(path.wstring()));
+    Sha256 hash;
+    std::array<std::uint8_t, 64 * 1024> buffer{};
+    DWORD count{};
+    do {
+        if (!ReadFile(file.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr))
+            throw std::runtime_error("File read failed: " + utf8(path.wstring()));
+        hash.update(std::span(buffer).first(count));
+    } while (count != 0);
+    return hash.finish();
+}
 std::string environment_description() {
     using Version = const char* (__cdecl*)();
     auto ntdll = GetModuleHandleW(L"ntdll.dll");

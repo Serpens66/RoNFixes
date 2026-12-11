@@ -16,7 +16,7 @@ using rf::mods::SessionSnapshot;
         "  RoNFixesMods capture OUTPUT [PACKAGE ...] [--context ID] [--artifact FILE]\n"
         "  Both support --file LOGICAL_NAME FILE, --setting ID VALUE, --feature ID CONTRACT\n"
         "  RoNFixesMods build-rules BASE_RULES OUTPUT_RULES PACKAGE ...\n"
-        "  RoNFixesMods compare LOCAL_SNAPSHOT PEER_SNAPSHOT\n"
+        "  RoNFixesMods compare LOCAL_SNAPSHOT PEER_SNAPSHOT [PEER_SNAPSHOT ...]\n"
         "  RoNFixesMods verify-artifact SNAPSHOT FILE");
 }
 
@@ -47,7 +47,7 @@ SessionSnapshot inspect(std::span<wchar_t*> arguments) {
             context_given = true;
         } else if (argument == L"--artifact") {
             if (snapshot.artifact_sha256) throw std::runtime_error("Duplicate --artifact");
-            snapshot.artifact_sha256 = hash_input(next());
+            snapshot.artifact_sha256 = rf::stable_file_sha256(rf::host_path(next()));
         } else if (argument == L"--file" || argument == L"--setting" || argument == L"--feature") {
             auto key = rf::utf8(next());
             const auto value = next();
@@ -123,18 +123,22 @@ int wmain(int argc, wchar_t** argv) try {
         build_rules(std::span(argv + 2, static_cast<std::size_t>(argc - 2)));
         return 0;
     }
-    if (command == L"compare" && argc == 4) {
+    if (command == L"compare" && argc >= 4) {
         const auto local = load_snapshot(argv[2]);
-        const auto peer = load_snapshot(argv[3]);
-        const auto differences = rf::mods::compare_snapshots(local, peer);
-        for (const auto& reason : differences) std::cout << reason << '\n';
-        if (differences.empty()) std::cout << "Declared gameplay inputs match.\n";
-        return differences.empty() ? 0 : 2;
+        bool mismatch = false;
+        for (int i = 3; i < argc; ++i) {
+            const auto differences = rf::mods::compare_snapshots(local, load_snapshot(argv[i]));
+            if (argc > 4) std::cout << "Peer " << (i - 2) << " (" << rf::utf8(argv[i]) << "):\n";
+            for (const auto& reason : differences) std::cout << reason << '\n';
+            if (differences.empty()) std::cout << "Declared gameplay inputs match.\n";
+            else mismatch = true;
+        }
+        return mismatch ? 2 : 0;
     }
     if (command == L"verify-artifact" && argc == 4) {
         const auto snapshot = load_snapshot(argv[2]);
         if (!snapshot.artifact_sha256) throw std::runtime_error("Snapshot has no save or replay hash");
-        if (*snapshot.artifact_sha256 == hash_input(argv[3])) {
+        if (*snapshot.artifact_sha256 == rf::stable_file_sha256(rf::host_path(argv[3]))) {
             std::cout << "Save or replay matches the recorded file.\n";
             return 0;
         }

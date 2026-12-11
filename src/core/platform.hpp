@@ -26,6 +26,7 @@ std::string utf8(std::wstring_view value);
 std::string sha256(std::span<const std::uint8_t> bytes);
 std::vector<std::uint8_t> read_file(const std::filesystem::path& path);
 std::string file_sha256(const std::filesystem::path& path);
+std::string stable_file_sha256(const std::filesystem::path& path);
 std::string environment_description();
 class Log {
     Handle file_;

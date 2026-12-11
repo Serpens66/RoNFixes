@@ -28,7 +28,7 @@ FetchContent_GetProperties(Zydis SOURCE_DIR ronfixes_zydis_source)
 # competing dependency files for source files with the same base name.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-add_library(ronfixes_core STATIC src/core/config.cpp src/core/module.cpp src/core/platform.cpp
+add_library(ronfixes_core STATIC src/core/config.cpp src/core/module.cpp src/core/platform.cpp src/core/plugins.cpp
   src/game/ee2024/build.cpp src/hooks/manager.cpp src/fixes/setupwin_save_load/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_ready_slot_guard/module.cpp src/fixes/multiplayer_pump_counter/module.cpp)
@@ -765,6 +765,9 @@ if(BUILD_TESTING)
   add_executable(RoNFixesFixture tests/fixture.cpp tests/fixture.def examples/query_feature.c)
   target_link_options(RoNFixesFixture PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture.def")
   target_include_directories(RoNFixesFixture PRIVATE include)
+  add_library(RoNFixesFixturePlugin SHARED tests/fixture_plugin.c)
+  target_include_directories(RoNFixesFixturePlugin PRIVATE include)
+  set_target_properties(RoNFixesFixturePlugin PROPERTIES OUTPUT_NAME fixture_plugin)
   add_library(RoNFixesProbe SHARED src/core/runtime.cpp src/core/exports.def)
   target_compile_definitions(RoNFixesProbe PRIVATE RONFIXES_TEST_HOST=1)
   target_link_libraries(RoNFixesProbe PRIVATE ronfixes_core)
@@ -793,7 +796,8 @@ if(BUILD_TESTING)
     launcher_all_features_off feature_status_via_bundle PROPERTIES TIMEOUT 40)
   set(RONFIXES_PYTHON "" CACHE FILEPATH "Optional Python interpreter for integration and wrapper tests")
   if(RONFIXES_PYTHON)
-    add_test(NAME bootstrap_contracts COMMAND "${RONFIXES_PYTHON}" -P "${CMAKE_SOURCE_DIR}/tests/bootstrap_test.py" --bin "$<TARGET_FILE_DIR:RoNFixesFixture>")
+    add_test(NAME bootstrap_contracts COMMAND "${RONFIXES_PYTHON}" -P "${CMAKE_SOURCE_DIR}/tests/bootstrap_test.py"
+      --bin "$<TARGET_FILE_DIR:RoNFixesFixture>" --plugin "$<TARGET_FILE:RoNFixesFixturePlugin>")
     add_test(NAME proton_argument_wrapper COMMAND "${RONFIXES_PYTHON}" -P "${CMAKE_SOURCE_DIR}/tests/proton_wrapper_test.py")
     set_tests_properties(bootstrap_contracts PROPERTIES TIMEOUT 180)
   endif()
@@ -801,7 +805,7 @@ endif()
 install(TARGETS RoNFixes RoNFixesLauncher RoNFixesMods RUNTIME DESTINATION .)
 install(DIRECTORY examples/mod-packages/ DESTINATION examples/mod-packages)
 install(FILES config/RoNFixes.ini config/AllesAus.ini DESTINATION .)
-install(FILES include/RoNFixes/feature_status.h include/RoNFixes/camera_zoom.h include/RoNFixes/mod_events.h
+install(FILES include/RoNFixes/feature_status.h include/RoNFixes/camera_zoom.h include/RoNFixes/mod_events.h include/RoNFixes/plugins.h
   DESTINATION include/RoNFixes)
 install(FILES examples/query_feature.c DESTINATION examples)
 install(FILES README.md LICENSE DESTINATION .)

@@ -158,6 +158,7 @@ def release_files(install, config, version, historical=None):
             "include/RoNFixes/mod_events.h": (install / "include" / "RoNFixes" / "mod_events.h").read_bytes(),
             "include/RoNFixes/feature_status.h": (install / "include" / "RoNFixes" / "feature_status.h").read_bytes(),
             "include/RoNFixes/camera_zoom.h": (install / "include" / "RoNFixes" / "camera_zoom.h").read_bytes(),
+            "include/RoNFixes/plugins.h": (install / "include" / "RoNFixes" / "plugins.h").read_bytes(),
             "examples/query_feature.c": (install / "examples" / "query_feature.c").read_bytes(),
         }
         examples = install / "examples" / "mod-packages"

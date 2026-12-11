@@ -12,7 +12,7 @@ struct PendingRestart {
     wchar_t command_line[restart_command_capacity];
 };
 enum class Status : DWORD { ok = 0, invalid_request = 10, unsupported_build = 11,
-    configuration_error = 12, audit_incomplete = 13, hook_error = 14, internal_error = 15 };
+    configuration_error = 12, audit_incomplete = 13, hook_error = 14, internal_error = 15, plugin_error = 16 };
 // Fixed-size POD only: no STL object or pointer crosses the remote-process boundary.
 struct BootstrapRequest {
     std::uint32_t magic = bootstrap_magic;
