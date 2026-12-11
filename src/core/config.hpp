@@ -11,6 +11,7 @@ struct Config {
         {"farther_zoom", true},
         {"local_mod_startup", false},
         {"local_mod_scripts", false},
+        {"additive_mods", false},
         {"bark_trireme_damage", false},
         {"object_mask_damage", false},
         {"multiplayer_lock_order", false},
