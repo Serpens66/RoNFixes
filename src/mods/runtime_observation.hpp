@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -37,6 +38,7 @@ class ModObservation {
     std::uint64_t next_context_{1};
     std::vector<Context> contexts_;
     std::deque<RoNFixesModEventV1> events_;
+    std::map<std::filesystem::path, ObservedFile> generated_rules_;
     mutable std::mutex mutex_;
 
     RoNFixesModEventV1 push_event(const Context& context, RoNFixesModEventKind kind,
@@ -45,6 +47,8 @@ class ModObservation {
 
 public:
     explicit ModObservation(std::filesystem::path game_root, std::size_t capacity = 1024);
+    bool bind_generated_rules(const std::filesystem::path& generated, const std::filesystem::path& fragment);
+    void forget_generated_rules(const std::filesystem::path& generated);
     RoNFixesModEventV1 enter(std::string_view mode);
     std::optional<RoNFixesModEventV1> leave();
     std::optional<RoNFixesModEventV1> file(const std::filesystem::path& absolute_file,
@@ -53,6 +57,8 @@ public:
     RoNFixesModEventResult read(std::uint64_t after_sequence, RoNFixesModEventV1& event) const;
 };
 
+bool bind_observed_rules(const std::filesystem::path& generated, const std::filesystem::path& fragment) noexcept;
+void forget_observed_rules(const std::filesystem::path& generated) noexcept;
 void initialize_mod_observation(const std::filesystem::path& game_root);
 bool enter_observed_context(std::string_view mode) noexcept;
 void leave_observed_context() noexcept;

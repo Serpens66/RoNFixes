@@ -100,6 +100,19 @@ ModObservation::ModObservation(fs::path game_root, std::size_t capacity)
     if (capacity_ == 0) throw std::invalid_argument("Mod observation capacity must be positive");
 }
 
+bool ModObservation::bind_generated_rules(const fs::path& generated, const fs::path& fragment) {
+    if (!generated.is_absolute()) return false;
+    auto source = identify_observed_mod(game_root_, fragment);
+    if (!source) return false;
+    std::scoped_lock lock(mutex_);
+    return generated_rules_.try_emplace(generated.lexically_normal(), std::move(*source)).second;
+}
+
+void ModObservation::forget_generated_rules(const fs::path& generated) {
+    std::scoped_lock lock(mutex_);
+    generated_rules_.erase(generated.lexically_normal());
+}
+
 RoNFixesModEventV1 ModObservation::push_event(const Context& context, RoNFixesModEventKind kind,
                                             RoNFixesModFileSource source, const ObservedFile* file) {
     RoNFixesModEventV1 event{};
@@ -144,13 +157,23 @@ std::optional<RoNFixesModEventV1> ModObservation::leave() {
 
 std::optional<RoNFixesModEventV1> ModObservation::file(const fs::path& path,
                                                        RoNFixesModFileSource method) {
-    const auto source = identify_observed_mod(game_root_, path);
-    if (!source) return {};
+    const auto key = path.lexically_normal();
     std::scoped_lock lock(mutex_);
     auto& context = contexts_.back();
-    const auto key = path.lexically_normal();
     if (context.observed_files.contains(key)) return {};
-    auto event = push_event(context, RF_MOD_FILE_OBSERVED, method, &*source);
+    const auto generated = generated_rules_.find(key);
+    std::optional<ObservedFile> package_file;
+    const ObservedFile* source = nullptr;
+    if (generated != generated_rules_.end()) {
+        if (method != RF_MOD_XML_PARSED) return {};
+        source = &generated->second;
+        method = RF_MOD_ADDITIVE_RULES_PARSED;
+    } else {
+        package_file = identify_observed_mod(game_root_, path);
+        if (!package_file) return {};
+        source = &*package_file;
+    }
+    auto event = push_event(context, RF_MOD_FILE_OBSERVED, method, source);
     // More than this many distinct files still produce events, but cannot
     // make the deduplication index grow without bound.
     if (context.observed_files.size() < 16384) context.observed_files.insert(key);
@@ -181,6 +204,23 @@ RoNFixesModEventResult ModObservation::read(std::uint64_t after, RoNFixesModEven
     }
     event = events_[static_cast<std::size_t>(after + 1 - events_.front().sequence)];
     return RF_MOD_EVENT_OK;
+}
+
+bool bind_observed_rules(const fs::path& generated, const fs::path& fragment) noexcept {
+    LastErrorGuard guard;
+    try {
+        if (auto* state = recorder.load(std::memory_order_acquire))
+            return state->bind_generated_rules(generated, fragment);
+    } catch (...) { log_failure(); }
+    return false;
+}
+
+void forget_observed_rules(const fs::path& generated) noexcept {
+    LastErrorGuard guard;
+    try {
+        if (auto* state = recorder.load(std::memory_order_acquire))
+            state->forget_generated_rules(generated);
+    } catch (...) { log_failure(); }
 }
 
 void initialize_mod_observation(const fs::path& game_root) {

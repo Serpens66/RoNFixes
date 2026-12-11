@@ -32,6 +32,7 @@
 #include "features.hpp"
 #include "module.hpp"
 #include "platform.hpp"
+#include <RoNFixes/camera_zoom.h>
 #include <algorithm>
 #include <atomic>
 #include <memory>
@@ -110,6 +111,12 @@ extern "C" std::uint32_t WINAPI RoNFixesQueryFeatureV1(const char* id, std::uint
     if (!rf::valid_feature_id(name)) return RF_FEATURE_INVALID_ARGUMENT;
     if (!initialized.load(std::memory_order_acquire)) return RF_FEATURE_NOT_READY;
     return published_features.status(name);
+}
+
+extern "C" std::uint32_t WINAPI RoNFixesRequestCameraZoomV1(std::uint32_t extra_steps) noexcept {
+    if (extra_steps != 1) return RF_FEATURE_INVALID_ARGUMENT;
+    constexpr std::string_view camera_feature = "farther_zoom";
+    return RoNFixesQueryFeatureV1(camera_feature.data(), static_cast<std::uint32_t>(camera_feature.size()));
 }
 
 extern "C" std::uint32_t WINAPI RoNFixesReadModEventV1(std::uint64_t after, RoNFixesModEventV1* event,
@@ -191,7 +198,13 @@ extern "C" DWORD WINAPI RoNFixesInitialize(void* opaque) noexcept {
                 log.write(std::string(module.id)+": NOT ACTIVE: "+std::string(check.reason));
                 return static_cast<DWORD>(check.status);
             }
-            add_plan(module.id, module.hooks(identity));
+            try {
+                add_plan(module.id, module.hooks(identity));
+            } catch (const std::exception& ex) {
+                log.write("Hook preflight rejected " + std::string(module.id) + " in "
+                    + rf::utf8(path.filename().wstring()) + ": " + ex.what());
+                return static_cast<DWORD>(rf::Status::hook_error);
+            }
         }
         if (request.restart_mapping) {
             auto mapping = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(request.restart_mapping));

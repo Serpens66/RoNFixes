@@ -1,5 +1,6 @@
 #include "core/module.hpp"
 #include "core/platform.hpp"
+#include "mods/runtime_observation.hpp"
 #include "dialog.hpp"
 #include "rules.hpp"
 
@@ -106,11 +107,13 @@ struct PreparedRules {
     fs::path file;
     bool owns_directory{};
     bool load_reported{};
+    bool observation_bound{};
     std::uint32_t size{};
     // Native String holds a refcounted copy. Keep the disk snapshot available
     // for all native XML reads until GameMod::unload has completed.
     std::unique_ptr<OwnedNativeString> native_path;
     ~PreparedRules() {
+        if (observation_bound) mods::forget_observed_rules(file);
         if (!file.empty()) DeleteFileW(file.c_str());
         if (owns_directory) RemoveDirectoryW(directory.c_str());
     }
@@ -285,7 +288,8 @@ void prepare_solo_start(safetyhook::Context& context) {
         next->package = package;
         next->metadata = load_partial_metadata(*directory);
         ensure_native_metadata_fits(next->metadata);
-        const std::array patches{load_rule_patch(*directory / L"Data" / patch_filename, next->metadata.name)};
+        const auto fragment = *directory / L"Data" / patch_filename;
+        const std::array patches{load_rule_patch(fragment, next->metadata.name)};
         const auto output = merge_rules(root / L"Data" / L"rules.xml", patches);
         const auto cache = fs::temp_directory_path();
         static std::atomic_uint sequence{};
@@ -300,6 +304,8 @@ void prepare_solo_start(safetyhook::Context& context) {
         write_immutable_content(next->file, output.xml);
         next->size = checked_size(output.xml.size());
         next->native_path = std::make_unique<OwnedNativeString>(next->file.c_str());
+        // This only binds the filename. The XML success hook publishes the consumption event.
+        next->observation_bound = mods::bind_observed_rules(next->file, fragment);
         prepared = std::move(next);
         runtime_event("additive_mods: prepared selected Solo rules");
     } catch (const std::exception& ex) {

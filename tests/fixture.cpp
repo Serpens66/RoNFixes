@@ -1,4 +1,5 @@
 #include <windows.h>
+#include "RoNFixes/camera_zoom.h"
 #include "RoNFixes/feature_status.h"
 #include "RoNFixes/mod_events.h"
 #include <iostream>
@@ -30,9 +31,12 @@ static int before_bootstrap(const wchar_t* probe_path) {
     const auto initialized = reinterpret_cast<DWORD (WINAPI*)(void*)>(GetProcAddress(probe, "RoNFixesInitialize"));
     const auto observe = reinterpret_cast<RoNFixesReadModEventV1Fn>(
         GetProcAddress(probe, RONFIXES_READ_MOD_EVENT_V1_EXPORT));
+    const auto camera = reinterpret_cast<RoNFixesRequestCameraZoomV1Fn>(
+        GetProcAddress(probe, RONFIXES_REQUEST_CAMERA_ZOOM_V1_EXPORT));
     RoNFixesModEventV1 event{};
     const bool ready_contract = observe && observe(0, &event, sizeof(event)) == RF_MOD_EVENT_UNAVAILABLE
         && expect_status(query, "farther_zoom", RF_FEATURE_NOT_READY)
+        && camera && camera(1) == RF_FEATURE_NOT_READY && camera(0) == RF_FEATURE_INVALID_ARGUMENT
         && !RoNFixesExample_HasFartherZoom(probe)
         && initialized && initialized(nullptr) == 10
         && expect_status(query, "farther_zoom", RF_FEATURE_NOT_READY);
@@ -56,6 +60,9 @@ int wmain(int argc, wchar_t** argv) {
     const auto query = resolve_query(probe);
     if (!query) return 23;
     const auto zoom = all_off || search_bundle ? RF_FEATURE_OFF : RF_FEATURE_ACTIVE;
+    const auto camera = reinterpret_cast<RoNFixesRequestCameraZoomV1Fn>(
+        GetProcAddress(probe, RONFIXES_REQUEST_CAMERA_ZOOM_V1_EXPORT));
+    if (!camera || camera(1) != zoom || camera(2) != RF_FEATURE_INVALID_ARGUMENT) return 26;
     const auto unavailable = all_off ? RF_FEATURE_OFF : RF_FEATURE_UNAVAILABLE;
     const char id[]{'f', 'a', 'r', 't', 'h', 'e', 'r', '_', 'z', 'o', 'o', 'm'};
     constexpr char invalid_id[]{'\0'};

@@ -7,6 +7,7 @@ Enable `mod_observation=true` under `[fixes]` in the launcher profile for EE Jun
 | Observation | Evidence |
 | --- | --- |
 | XML parsed | MSXML returned success for the supplied resolved filename. |
+| Additive rules parsed | MSXML successfully parsed the rules snapshot generated from the reported package fragment. |
 | BHS read | The disk lexer read all requested bytes. Validation may compile a script before the match starts and later compilation can still fail. |
 | TGA decoded | The synchronous native decoder returned. Other image load paths can bypass this point. |
 | Scenario read | The native import path read all bytes of the inspected scenario chunk. Import or play may fail after that point. |
@@ -15,7 +16,7 @@ Enable `mod_observation=true` under `[fixes]` in the launcher profile for EE Jun
 | Replay promoted | The native rename from the finalized temporary recording succeeded. |
 | Replay header accepted | The file was open and its header was accepted. This event describes the header, so gameplay can still fail to start. |
 
-Mod files are recorded once per path and context instance. A local package identifier is its folder name. A Workshop identifier comes from the item folder under the native Steam app 287450 layout. Other paths produce no package event. A generated additive-rules file in the temporary directory currently has no package attribution. The hooks also omit unrelated asset formats, reused cached resources that perform no observed operation, and BHS compiled from in-memory data. An empty observation is therefore inconclusive.
+Mod files are recorded once per path and context instance. A local package identifier is its folder name. A Workshop identifier comes from the item folder under the native Steam app 287450 layout. A generated additive-rules file is attributed to its package fragment when MSXML successfully parses the exact registered snapshot. Temporary paths stay out of the event. Other paths produce no package event. The hooks also omit unrelated asset formats, reused cached resources that perform no observed operation, and BHS compiled from in-memory data. An empty observation is therefore inconclusive.
 
 Context labels include quick battle, multiplayer (including its browser and lobby), campaign, tutorial, Conquer the World, editor, scenario, skill test, unit balance, save, and replay. Until a recognized dispatcher enters, records use `unclassified`. Nested replay has a separate instance. Observe the context instance alongside the process ID in the log because a managed restart starts a new stream.
 

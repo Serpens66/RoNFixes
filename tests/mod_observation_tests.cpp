@@ -48,6 +48,25 @@ int main() try {
     require(recorder.read(event.sequence, event) == RF_MOD_EVENT_OK && event.sequence == 5,
         "Consumer cursor could not resume after gap");
     require(recorder.read(7, event) == RF_MOD_EVENT_EMPTY && event.sequence == 5, "Empty read modified the output");
+    ModObservation generated_recorder(base);
+    constexpr auto generated = LR"(D:\Temp\RoNFixes-Rules-1\rules.xml)";
+    constexpr auto fragment = LR"(D:\Steam\steamapps\common\Rise of Nations\mods\Test Pack\Data\rules.patch.xml)";
+    require(generated_recorder.bind_generated_rules(generated, fragment), "Failed to bind generated rules");
+    require(!generated_recorder.bind_generated_rules(generated, workshop_file), "Duplicate snapshot was rebound");
+    require(generated_recorder.read(0, event) == RF_MOD_EVENT_EMPTY, "Binding reported an unconsumed file");
+    const auto context = generated_recorder.enter("quick-battle");
+    require(!generated_recorder.file(generated, RF_MOD_BHS_READ), "Non-XML read attributed to the rules fragment");
+    require(!generated_recorder.file(LR"(D:\Temp\RoNFixes-Rules-2\rules.xml)", RF_MOD_XML_PARSED),
+        "An unrelated temporary file was attributed");
+    const auto parsed = generated_recorder.file(generated, RF_MOD_XML_PARSED);
+    require(parsed && parsed->context_instance == context.context_instance &&
+        parsed->source == RF_MOD_ADDITIVE_RULES_PARSED && parsed->origin == RF_MOD_ORIGIN_LOCAL &&
+        std::string_view(parsed->package) == "Test Pack" && std::string_view(parsed->file) == "Data/rules.patch.xml",
+        "Generated rules did not identify their package fragment after XML parsing");
+    require(!generated_recorder.file(generated, RF_MOD_XML_PARSED), "Repeated generated parse published twice");
+    generated_recorder.forget_generated_rules(generated);
+    generated_recorder.enter("quick-battle");
+    require(!generated_recorder.file(generated, RF_MOD_XML_PARSED), "Released snapshot still attributed");
     std::cout << "Mod observation contracts passed\n";
     return 0;
 } catch (const std::exception& error) {

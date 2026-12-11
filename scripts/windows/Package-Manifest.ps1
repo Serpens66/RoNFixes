@@ -11,7 +11,8 @@ if (!(Test-Path -LiteralPath (Join-Path $packageDirectory 'RoNFixes.dll') -PathT
 }
 $publicFiles = @(
     'RoNFixes.dll', 'RoNFixesLauncher.exe', 'RoNFixesMods.exe', 'RoNFixes.ini', 'AllesAus.ini', 'MultiplayerDiagnostics.ini',
-    'include/RoNFixes/feature_status.h', 'include/RoNFixes/mod_events.h', 'examples/query_feature.c',
+    'include/RoNFixes/feature_status.h', 'include/RoNFixes/camera_zoom.h', 'include/RoNFixes/mod_events.h',
+    'examples/query_feature.c',
     'Validation.ini', 'README.md', 'LICENSE', 'LICENSE.md', 'Start-Diagnostics.cmd',
     'Start-MultiplayerDiagnostics.ps1', 'Start-MultiplayerValidation.ps1', 'Start-Test.cmd', 'TESTABLAUF.txt',
     'scripts/proton/start.py', 'scripts/windows/Start-RoNFixes.ps1',

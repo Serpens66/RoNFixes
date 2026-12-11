@@ -20,7 +20,9 @@ enum RoNFixesModFileSource {
     RF_MOD_XML_PARSED = 1,
     RF_MOD_BHS_READ = 2,
     RF_MOD_TGA_DECODED = 3,
-    RF_MOD_SCENARIO_READ = 4
+    RF_MOD_SCENARIO_READ = 4,
+    /* The game parsed a generated rules.xml. The file field names its source fragment. */
+    RF_MOD_ADDITIVE_RULES_PARSED = 5
 };
 
 enum RoNFixesModOrigin {
