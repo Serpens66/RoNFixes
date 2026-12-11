@@ -41,6 +41,10 @@ namespace multiplayer_apply {
 ModuleCheck check(const BuildIdentity& identity);
 std::vector<HookRequest> hooks(const BuildIdentity& identity);
 }
+namespace multiplayer_mod_acquisition {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
 namespace multiplayer_mod_description {
 ModuleCheck check(const BuildIdentity& identity);
 std::vector<HookRequest> hooks(const BuildIdentity& identity);
@@ -56,6 +60,8 @@ std::span<const FixModule> registered_modules() {
                   multiplayer_pump_counter::check, multiplayer_pump_counter::hooks},
         FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
                   multiplayer_apply::check, multiplayer_apply::hooks},
+        FixModule{"multiplayer_mod_acquisition", "Reject unavailable multiplayer Workshop game mods",
+                  multiplayer_mod_acquisition::check, multiplayer_mod_acquisition::hooks},
         FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
                   multiplayer_mod_description::check, multiplayer_mod_description::hooks},
         FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",

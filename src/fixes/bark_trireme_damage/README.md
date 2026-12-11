@@ -22,11 +22,17 @@ farther_zoom=false
 bark_trireme_damage=true
 ```
 
+## Older saved games
+
+The same option can repair the exact vanilla matrix produced by the startup reload bug when it is loaded from a save. It keeps a temporary copy only if the live matrix before loading matches the clean vanilla SHA-256. After a successful load it replaces the saved matrix in memory only if every value matches the reproduced bad vanilla matrix. Both checks require an empty dropdown mod path and ordinary game mode. Other matrix variants, including modified balance data, stay as loaded. The save file is never rewritten by this hook.
+
+The second hook wraps `LoadGame::do_load` at `rise+0x1A6E30`. Its preferred-base bytes are `55 8b ec 51 a1 ec 61 c0 00`. The Windows loader relocates the four-byte operand at `rise+0x1A6E35` to the actual address of the native game pointer slot. The x86 `__thiscall` uses `ECX` for the loader, one pointer argument on the stack, return status in `EAX`, and `ret 4`. A status of zero is the success path. The temporary matrix belongs to the individual invocation and is released on return. On install failure the shared hook transaction rolls back both entry points.
+
 ## Verification
 
 Use three fresh processes of the same game build with original data. First launch without a mod or the fix. Next enable a local mod whose only asset is a clearly visible TGA at `art/anim/anim_overlay.tga`. The verified test used an uncompressed 32-bit TGA measuring 1280 × 720 pixels and a uniform colour with an alpha value of 176. Run the same setup again with `bark_trireme_damage` enabled and the other configurable fixes disabled.
 
-Use a debugger in your own test process to read the matrix at `rise+0x812BF4`. It holds 493 × 493 signed little-endian `int16` values. A cell's byte offset is `((attacker ID - 50) * 493 + target ID - 50) * 2`. Bark has ID `323` and Dromon has ID `324`. With the texture and without the fix, Bark → Dromon is 170% in the main menu and the first solo match. The launch without the texture, the second match in the same vanilla process and both matches with the fix give 100%. All 243,049 matrix values match in these cases. Multiplayer, the Workshop trigger and matrices already stored in saves require separate tests.
+Use a debugger in your own test process to read the matrix at `rise+0x812BF4`. It holds 493 × 493 signed little-endian `int16` values. A cell's byte offset is `((attacker ID - 50) * 493 + target ID - 50) * 2`. Bark has ID `323` and Dromon has ID `324`. With the texture and without the fix, Bark → Dromon is 170% in the main menu and the first solo match. The launch without the texture, the second match in the same vanilla process and both matches with the fix give 100%. All 243,049 matrix values match in these cases. A solo game saved with the bad matrix was loaded in two fresh processes without the test texture. Vanilla reloaded all 243,049 bad values. RoNFixes restored the clean matrix. A second save with one extra cell change kept its entire matrix. Both input saves kept their original hashes. Multiplayer and the Workshop trigger require separate tests.
 
 ---
 
@@ -52,8 +58,14 @@ farther_zoom=false
 bark_trireme_damage=true
 ```
 
+## Ältere Spielstände
+
+Derselbe Schalter kann die beim fehlerhaften Startup-Reload entstandene Vanilla-Matrix aus einem Spielstand korrigieren. Er sichert vor dem Laden kurz die laufende Matrix, wenn deren vollständige SHA-256 mit der unveränderten Vanilla-Referenz übereinstimmt. Nach erfolgreichem Laden ersetzt er die gespeicherte Matrix im RAM, wenn alle Werte genau zur reproduzierten fehlerhaften Vanilla-Matrix passen. Beide Prüfungen setzen einen leeren Dropdown-Mod-Pfad und einen normalen Spiellauf voraus. Andere Matrixvarianten, einschließlich geänderter Balancing-Daten, bleiben wie eingelesen. Der Hook schreibt die Spielstandsdatei nie um.
+
+Der zweite Hook umschließt `LoadGame::do_load` bei `rise+0x1A6E30` mit den Bytes `55 8b ec 51 a1 ec 61 c0 00` zur bevorzugten Modulbasis. Windows relokalisiert den vier Byte großen Operanden bei `rise+0x1A6E35` auf die tatsächliche Adresse des nativen Spielzeigers. Der x86-`__thiscall` übergibt den Loader in `ECX` und einen Zeiger auf dem Stack. Null in `EAX` bedeutet Erfolg. Der Callee räumt den Parameter mit `ret 4` ab. Die temporäre Matrix gehört zum einzelnen Aufruf und wird bei der Rückkehr freigegeben. Bei einem Installationsfehler nimmt die gemeinsame Hook-Transaktion beide Einstiegspunkte zurück.
+
 ## Nachweis
 
 Verwende drei frische Prozesse desselben Spielbuilds mit Originaldaten. Starte zuerst ohne Mod und ohne Fix. Aktiviere dann eine lokale Mod, die als einzige Ressource eine gut erkennbare TGA unter `art/anim/anim_overlay.tga` enthält. Der bestätigte Test nutzte eine unkomprimierte 32-Bit-TGA mit 1280 × 720 Pixeln und einem einheitlichen Farbton bei Alpha 176. Wiederhole denselben Start anschließend mit aktiviertem `bark_trireme_damage` und den übrigen auswählbaren Fixes deaktiviert.
 
-Lies im Modultest mit einem Debugger die Matrix an `rise+0x812BF4` im eigenen Testprozess. Sie enthält 493 × 493 vorzeichenbehaftete Little-Endian-`int16`-Werte. Der Byteoffset einer Zelle ist `((Angreifer-ID - 50) * 493 + Ziel-ID - 50) * 2`. Bark hat ID `323`, Dromon `324`. Ohne Fix und mit Textur beträgt Bark → Dromon im Menü und in der ersten Solo-Partie 170 %. Der Start ohne Textur, die zweite Partie desselben Vanilla-Prozesses und beide Partien mit Fix ergeben 100 %. Ihre vollständigen 243.049 Matrixwerte stimmen überein. Für Multiplayer, den Workshop-Auslöser und bereits gespeicherte Matrizen sind eigene Prüfungen erforderlich.
+Lies im Modultest mit einem Debugger die Matrix an `rise+0x812BF4` im eigenen Testprozess. Sie enthält 493 × 493 vorzeichenbehaftete Little-Endian-`int16`-Werte. Der Byteoffset einer Zelle ist `((Angreifer-ID - 50) * 493 + Ziel-ID - 50) * 2`. Bark hat ID `323`, Dromon `324`. Ohne Fix und mit Textur beträgt Bark → Dromon im Menü und in der ersten Solo-Partie 170 %. Der Start ohne Textur, die zweite Partie desselben Vanilla-Prozesses und beide Partien mit Fix ergeben 100 %. Ihre vollständigen 243.049 Matrixwerte stimmen überein. Ein betroffener Solo-Spielstand wurde in zwei frischen Prozessen ohne Testtextur geladen. Vanilla las alle 243.049 fehlerhaften Werte ein. RoNFixes stellte die Referenzmatrix her. Ein zweiter Spielstand mit einer zusätzlich geänderten Zelle behielt seine vollständige Matrix. Beide Eingabedateien behielten ihre ursprünglichen Hashes. Multiplayer und der Workshop-Auslöser erfordern eigene Prüfungen.

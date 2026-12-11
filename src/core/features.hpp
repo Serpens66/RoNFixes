@@ -53,6 +53,7 @@ inline constexpr Feature features[]{
     {"multiplayer_log_capacity", false, FeatureTarget::net},
     {"multiplayer_member_batch", false, FeatureTarget::proxy},
     {"multiplayer_member_removed", false, FeatureTarget::proxy},
+    {"multiplayer_mod_acquisition", false},
     {"multiplayer_mod_description", false, FeatureTarget::proxy},
     {"multiplayer_name_slot", false, FeatureTarget::proxy},
     {"multiplayer_owner_guard", false, FeatureTarget::proxy},

@@ -81,6 +81,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | `multiplayer_search_recovery` | [multiplayer_search_recovery](../src/fixes/multiplayer_search_recovery/) | Preserves the prior list when search conversion or allocation fails. |
 | `multiplayer_invitation_intent` | [multiplayer_invitation_completion](../src/fixes/multiplayer_invitation_completion/) | Preserves a pending invitation while the local member cache is incomplete. [Invitation adapter](../src/fixes/multiplayer_invitation_completion/native_intent.cpp) |
 | `multiplayer_name_slot` | [multiplayer_name_slot](../src/fixes/multiplayer_name_slot/) | Reserves an empty public name slot during serialization. |
+| `multiplayer_mod_acquisition` | [Workshop game mod acquisition](../src/fixes/multiplayer_mod_acquisition/) | Rejects an unavailable or inactive requested Workshop game mod before local match preparation continues. |
 | `multiplayer_mod_description` | [multiplayer_mod_description](../src/fixes/multiplayer_mod_description/) | Uses the correct receive capacity and routes private mod and scenario descriptions to the appropriate consumer. |
 | `multiplayer_text_transport` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Shared send and receive adapters for marked lobby messages. Every peer in a marked game needs a compatible implementation. |
 | `multiplayer_create_pre_submit` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Separate entry point for the native create writer before SDK submission. |
@@ -194,6 +195,7 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 | `multiplayer_search_recovery` | [multiplayer_search_recovery](../src/fixes/multiplayer_search_recovery/) | Behält die bisherige Liste bei Konvertierungs- oder Allokationsfehlern während der Suche. |
 | `multiplayer_invitation_intent` | [multiplayer_invitation_completion](../src/fixes/multiplayer_invitation_completion/) | Behält eine ausstehende Einladung bei unvollständigem lokalen Mitgliedercache. [Einladungsadapter](../src/fixes/multiplayer_invitation_completion/native_intent.cpp) |
 | `multiplayer_name_slot` | [multiplayer_name_slot](../src/fixes/multiplayer_name_slot/) | Reserviert bei der Serialisierung einen leeren öffentlichen Namensslot. |
+| `multiplayer_mod_acquisition` | [Workshop-Spiele-Mod laden](../src/fixes/multiplayer_mod_acquisition/) | Bricht den lokalen Spielstart ab, wenn die ausgewählte Workshop-Spiele-Mod fehlt oder sich nicht aktivieren lässt. |
 | `multiplayer_mod_description` | [multiplayer_mod_description](../src/fixes/multiplayer_mod_description/) | Verwendet die richtige Empfangskapazität und leitet private Mod- und Szenariobeschreibungen an den passenden Verbraucher. |
 | `multiplayer_text_transport` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Gemeinsame Sende- und Empfangsadapter für markierte Lobby-Nachrichten. Alle Peers eines markierten Spiels brauchen eine kompatible Umsetzung. |
 | `multiplayer_create_pre_submit` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Separater Einstieg für den nativen Create-Writer vor der SDK-Übergabe. |
