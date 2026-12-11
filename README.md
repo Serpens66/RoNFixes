@@ -4,6 +4,25 @@ RoNFixes ist ein Modding-Projekt für **Rise of Nations Extended Edition auf Ste
 
 Das Quellrepo enthält den Fix-Code, Starter, INI-Profile, ausführbare Testquellen und technische Verträge. Zum Spielen ist eine eigene Installation des passenden Steam-Builds erforderlich. [Fix-Katalog](docs/Fix_Catalog.md) · [Kompatibilität und lokale Mods](docs/Game_Build_And_Local_Mods.md).
 
+### Welche Bugs behebt RoNFixes?
+
+Mit der ausgelieferten [Standardkonfiguration](config/RoNFixes.ini) sind diese Korrekturen aktiv.
+
+- **Lokale Mods und Szenarioskripte.** Deaktivierte lokale Mods können beim Spielstart Menüdateien und Grafiken laden. Separat ausgewählte Solo-Skripte aus lokalen Modpaketen können beim Laden scheitern, weil das Spiel im falschen Ordner sucht. RoNFixes übernimmt den gespeicherten Modstatus vor dem Laden des Menüs und verwendet für das Skript den ausgewählten Paketpfad. „Reload Assets“ startet das Spiel wieder mit den Fixes. [Mod-Laden und Neustart](docs/Game_Build_And_Local_Mods.md).
+- **Multiplayer-Spielstände.** Beim Laden eines Spielstands mit fehlenden Mitspielern kann ein vorzeitiger Modwechsel das Lobbyfenster zerstören und beim Zurücksetzen einen Absturz auslösen. Der experimentelle Fix verschiebt den Modwechsel bis nach der Teilnehmerprüfung. [Geprüfte Ablehnungspfade](docs/SetupWin_Fix_Contract.md).
+- **Multiplayer-Zeitmessung.** Nach rund 49,7 Tagen Windows-Laufzeit kann der 32-Bit-Zähler überlaufen. RoNFixes korrigiert die betroffenen Vergleiche für Heartbeats und Spieler-Timeouts. [Netzwerk-Zeitstempel](docs/Multiplayer_Release_0.1.1.md).
+- **Kamera.** Die vorhandene weiter herausgezoomte Kamerastufe ist in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).
+
+Weitere Korrekturen sind im Quellstand enthalten und lassen sich über die INI zuschalten.
+
+- **Schadensberechnung.** Beim frühen Nachladen von Moddateien können Barks und Triremen mit einem falschen Zeitalter in die Schadensmatrix eingehen. Bei Objektmasken kann ein fehlendes Trennzeichen im Schlüssel dazu führen, dass Klassenmultiplikatoren auf neutrale 100 % fallen. [Bark und Trireme](src/fixes/bark_trireme_damage/README.md) · [Objektmasken](src/fixes/object_mask_damage/README.md).
+- **Multiplayer-Lobbys, Beitritt und Spielstart.** Die Fixes decken unter anderem fehlgeschlagene Lobby-Erstellungen ohne Fehlermeldung, hängen gebliebene Startvorgänge, veraltete Rückmeldungen nach Abbruch oder Wiederbeitritt und fehlerhafte Hostrollen ab. [Lobby-Sitzungen](docs/Multiplayer_Sessions.md) · [Lobby-Lebensdauer](docs/Multiplayer_Lifecycle.md).
+- **Multiplayer-Spielerliste und Lobby-Einstellungen.** Die Fixes korrigieren unter anderem unvollständig übernommene Mitglieder-Updates, falsch zugeordnete Austritte und Timeouts, Bereit-Klicks ohne zugeordneten Spielerplatz und verlorene Änderungen im Lobbyfenster. [Spielerliste](docs/Multiplayer_Roster.md) · [Änderungen übernehmen](docs/Multiplayer_Apply_Fix.md).
+- **Multiplayer-Suche, Einladungen und Nachrichten.** Die Fixes behandeln unter anderem als Erfolg gemeldete Suchfehler, verlorene Einladungen bei unvollständiger Spielerliste sowie Fehler beim Übertragen von Namen und Mod- oder Szenariobeschreibungen. [Suche und Texttransport](docs/Multiplayer_Codec_Search.md).
+- **Multiplayer-Netzwerk und Fehlerbereinigung.** Die Fixes verhindern unter anderem, dass verspätete Rückrufe eine neuere Verbindung stören oder ein voller Spielerbestand über seine acht Plätze hinaus beschrieben wird. Sie korrigieren auch die Bereinigung von Rückruf- und Nachrichtendaten bei Fehlern. [Netzschicht und Rückrufe](docs/Fix_Catalog.md#netzschicht-rückrufe-und-nachrichten).
+
+Die optionalen Multiplayer-Fixes haben je nach Modul unterschiedliche Teststände. Der [Fix-Katalog](docs/Fix_Catalog.md) nennt die Schalter und Abhängigkeiten. Die [Laufzeitnachweise](docs/Multiplayer_Test_Evidence.md) dokumentieren die geprüften Abläufe.
+
 ## Bauen und prüfen
 
 Voraussetzungen sind Visual Studio 2022 Build Tools mit x86-C++-Werkzeugen und Windows-SDK, CMake ab 3.28 und Git zum Abruf der festgeschriebenen Abhängigkeiten. In einem Checkout unter Windows:
