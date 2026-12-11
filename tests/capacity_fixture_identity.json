@@ -1,0 +1,108 @@
+{
+  "identity": {
+    "binary": "CrossplayNetLib.dll",
+    "pdb": "sbl/CrossplayNetLib.pdb",
+    "sha256": "d716caafa565fbe9a914ae912b981573d14e7fa19efb73d500bbd5016de6ab60",
+    "pdb_sha256": "c6cd4927f1c6b2e22e606ad9f7c7635476c5e89570fc369cdc3ca7bb0e60b27c",
+    "image_base": "0x10000000",
+    "identity": {
+      "status": "parsed",
+      "guid": "51c234a4-72ac-40a1-9c6e-752f236961d7",
+      "age": 1,
+      "pdb_version": 20000404,
+      "signature": 1718912442,
+      "stream_count": 157,
+      "type_stream_bytes": 9080748
+    }
+  },
+  "rva": "0x18c70",
+  "pdb_length": 2081,
+  "ghidra_length": 2079,
+  "body_sha256": "ae97b3090907e5e0831690355d0355c27c3522d55b4b775d6eb2f4a1d2f9958b",
+  "final_instruction": "ret 8 at RVA 0x1948e",
+  "relocations": [
+    9484,
+    9890,
+    9902,
+    9937,
+    9982,
+    10268,
+    10285,
+    10302,
+    10311,
+    10323,
+    10331,
+    10354,
+    10373,
+    10423,
+    10429,
+    10438,
+    10443,
+    10455,
+    10460,
+    10469,
+    10494,
+    101494,
+    102008,
+    102031,
+    102036,
+    102128,
+    102459,
+    102513,
+    102610,
+    102844,
+    102851,
+    102961,
+    103028,
+    103049,
+    103062,
+    103075,
+    103086,
+    103099,
+    103157,
+    103181,
+    103194,
+    103207,
+    103218,
+    103226,
+    103244,
+    103308,
+    103332,
+    103345,
+    103358,
+    103369,
+    103438,
+    103459,
+    103472,
+    103485,
+    103496
+  ],
+  "segments": [
+    {
+      "rva": "0x18c70",
+      "size": 2081,
+      "sha256": "ae97b3090907e5e0831690355d0355c27c3522d55b4b775d6eb2f4a1d2f9958b"
+    },
+    {
+      "rva": "0x35a0",
+      "size": 79,
+      "sha256": "892ddb15a77044086fc9ca2162c635e226b8df3280e25a073786e9734d135cf2"
+    },
+    {
+      "rva": "0x2500",
+      "size": 79,
+      "sha256": "17da1acd9ff854156ddb48f8c74248309335255aa3fc07d8cd1c423112845a55"
+    },
+    {
+      "rva": "0x26a0",
+      "size": 103,
+      "sha256": "c944979f86b5180f507aad9ce89fbf0aab6d54e665550356382f4cbb0fa69eb3"
+    },
+    {
+      "rva": "0x2810",
+      "size": 290,
+      "sha256": "1f7e86b4e450aaaa8f906714b217d54f366d48c418719436fc2c5821ebc2b948"
+    }
+  ],
+  "scope": "Original prologue, cleanup, String close/destruction and non-growing pool return; constructed local frame; admission not executed"
+}

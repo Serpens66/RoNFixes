@@ -1,0 +1,83 @@
+{
+  "identity": {
+    "binary": "riseofnations.exe",
+    "pdb": "sbl/rise.pdb",
+    "sha256": "30478a44b577cb11ebcbbbf53d3e93ba02fd2aacf3bdefa6552c9b6449625079",
+    "pdb_sha256": "334a3ea1f96e65c0bd7d045449e2cc68d81c51923020f9728e80d1e508d9bff5",
+    "image_base": "0x400000",
+    "identity": {
+      "status": "parsed",
+      "guid": "51d4f219-61c6-4f84-9d5b-c3361b0d291f",
+      "age": 1,
+      "pdb_version": 20000404,
+      "signature": 1718912575,
+      "stream_count": 751,
+      "type_stream_bytes": 18684952
+    }
+  },
+  "functions": [
+    {
+      "rva": "0x4b080",
+      "name": "<lambda_cbfbb49ebbe003325ca9013a8fed1dc3>::operator()",
+      "size": 360,
+      "sha256": "017ad85b398dfe781ecbbd711463a30295f4b24fa88e8b753a05ea913c4bef79"
+    },
+    {
+      "rva": "0x4abd0",
+      "name": "<lambda_eaf3f4263f5a3f0ac5d9d8f1021adee5>::operator()",
+      "size": 180,
+      "sha256": "e74403ca48b1dc0dc4971aa8476e3f98400be742882b59025b57a627d95f11ef"
+    }
+  ],
+  "relocations": [
+    306140,
+    306173,
+    306179,
+    306193,
+    306208,
+    306247,
+    307334,
+    307391,
+    307398,
+    307412,
+    307427,
+    307466,
+    307504,
+    307536,
+    307560,
+    307639
+  ],
+  "native_edge": {
+    "table": "0x76360c",
+    "slot": "0x34",
+    "target": "0x63fb10"
+  },
+  "pending_check": "0x4b11d compares manager+0x64 after manager OnLobbyUpdated callback",
+  "host_function": {
+    "identity": {
+      "binary": "CrossplayNetLib.dll",
+      "pdb": "sbl/CrossplayNetLib.pdb",
+      "sha256": "d716caafa565fbe9a914ae912b981573d14e7fa19efb73d500bbd5016de6ab60",
+      "pdb_sha256": "c6cd4927f1c6b2e22e606ad9f7c7635476c5e89570fc369cdc3ca7bb0e60b27c",
+      "image_base": "0x10000000",
+      "identity": {
+        "status": "parsed",
+        "guid": "51c234a4-72ac-40a1-9c6e-752f236961d7",
+        "age": 1,
+        "pdb_version": 20000404,
+        "signature": 1718912442,
+        "stream_count": 157,
+        "type_stream_bytes": 9080748
+      }
+    },
+    "rva": "0x19540",
+    "size": 445,
+    "sha256": "8438c87aaceb2e6072abadc3cad2933a152858febc50d8f37a39e71d20ff4ac3",
+    "relocations": [
+      103750,
+      103779,
+      104045,
+      104102
+    ]
+  }
+}

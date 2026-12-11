@@ -1,0 +1,29 @@
+{
+  "identity": {
+    "binary": "CrossplayNetLib.dll",
+    "pdb": "sbl/CrossplayNetLib.pdb",
+    "sha256": "d716caafa565fbe9a914ae912b981573d14e7fa19efb73d500bbd5016de6ab60",
+    "pdb_sha256": "c6cd4927f1c6b2e22e606ad9f7c7635476c5e89570fc369cdc3ca7bb0e60b27c",
+    "image_base": "0x10000000",
+    "identity": {
+      "status": "parsed",
+      "guid": "51c234a4-72ac-40a1-9c6e-752f236961d7",
+      "age": 1,
+      "pdb_version": 20000404,
+      "signature": 1718912442,
+      "stream_count": 157,
+      "type_stream_bytes": 9080748
+    }
+  },
+  "start": "0x19082",
+  "end_exclusive": "0x1925b",
+  "actual_size": 473,
+  "sha256": "129f6fc5fcbc1f989c06b447001cf2ab2864621f96a2e10c66b74975ca17537a",
+  "relocations": [
+    102610,
+    102844,
+    102851,
+    102961
+  ],
+  "scope": "Original role assignment block only; caller frame and existing new player supplied by probe; stops before temporary cleanup"
+}

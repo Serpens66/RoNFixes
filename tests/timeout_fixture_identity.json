@@ -1,0 +1,131 @@
+{
+  "identity": {
+    "binary": "CrossplayNetLib.dll",
+    "pdb": "sbl/CrossplayNetLib.pdb",
+    "sha256": "d716caafa565fbe9a914ae912b981573d14e7fa19efb73d500bbd5016de6ab60",
+    "pdb_sha256": "c6cd4927f1c6b2e22e606ad9f7c7635476c5e89570fc369cdc3ca7bb0e60b27c",
+    "image_base": "0x10000000",
+    "identity": {
+      "status": "parsed",
+      "guid": "51c234a4-72ac-40a1-9c6e-752f236961d7",
+      "age": 1,
+      "pdb_version": 20000404,
+      "signature": 1718912442,
+      "stream_count": 157,
+      "type_stream_bytes": 9080748
+    }
+  },
+  "functions": [
+    {
+      "rva": "0x1a2e0",
+      "size": 1481,
+      "sha256": "d6032ba6c9727e16b671338250be4b1f52b557c27b5123567c4ef8432a6ac16b"
+    },
+    {
+      "rva": "0x18a90",
+      "size": 476,
+      "sha256": "9d5b1ba824b8364c1ac2b34c2c1f0cc11e6f25249bebfe270f1d6b4250b298ab"
+    },
+    {
+      "rva": "0x204f0",
+      "size": 67,
+      "sha256": "9ef576a3e41a87caf042312d0690ce63d42a86551660ad53fa365e3cdb4281b7"
+    },
+    {
+      "rva": "0x273a0",
+      "size": 355,
+      "sha256": "a58ea574ebe98643b942a306d4cefeb107a1193cccaf999a48ba6ee7c999374a"
+    },
+    {
+      "rva": "0x1a020",
+      "size": 149,
+      "sha256": "c413f5f6d8cd3aa82a0f6dd70543f22e147947c6c2d64e5338bf282f7bd64e51"
+    },
+    {
+      "rva": "0x1c150",
+      "size": 90,
+      "sha256": "0ec64201193c433902b16ce50e0808606258ef9e3564784eae8c35bb992dcb66"
+    },
+    {
+      "rva": "0x3590",
+      "size": 5,
+      "sha256": "ec7d2aa54ab353ae3e298f2752ca2bce4eae1ebdb8c1ddeefde03cd044576859"
+    },
+    {
+      "rva": "0x66930",
+      "size": 66,
+      "sha256": "6b1f90ea0bfdfa14fd2d6b4d8b74e3b8c82fed0bb769ddf81f6bfc9950c3a22e",
+      "role": "original check_pulse exception metadata/code"
+    },
+    {
+      "rva": "0x10f91c",
+      "size": 92,
+      "sha256": "e0e5741ffbe188b04f25b7d471806dc5717966adff9cbffef8234db9039410ba",
+      "role": "original check_pulse exception metadata/code"
+    },
+    {
+      "rva": "0x1af8b",
+      "size": 13,
+      "sha256": "f4504847665737588a37b3df6f1ad8b4428166f91bb36529fd021b6224297d5c",
+      "role": "unrelated local drop-request call remains unchanged"
+    }
+  ],
+  "relocations": [
+    101020,
+    101049,
+    101123,
+    101181,
+    101388,
+    101459,
+    106534,
+    106595,
+    106600,
+    107238,
+    107301,
+    107345,
+    107464,
+    107542,
+    107552,
+    107559,
+    107697,
+    107709,
+    107749,
+    107763,
+    107777,
+    107853,
+    107907,
+    107924,
+    107952,
+    107971,
+    108169,
+    108204,
+    108280,
+    108285,
+    108358,
+    108365,
+    108370,
+    108468,
+    108479,
+    108553,
+    108638,
+    108650,
+    115036,
+    115056,
+    115067,
+    160678,
+    160705,
+    160721,
+    160746,
+    160928,
+    160982,
+    420201,
+    1112356,
+    1112388,
+    1112396,
+    1112404,
+    1112412,
+    1112420,
+    1112428,
+    1112436
+  ]
+}

@@ -1,0 +1,50 @@
+#pragma once
+#include "game/ee2024/native_guard.hpp"
+
+namespace rf::multiplayer_rejoin_guard {
+inline void verify_contract(std::uintptr_t base) {
+    verify_native_region(base, 0x10000000, 0x1fa40, 471,
+                         "a1eef0f5c7964c78380c4857684cd494af3326098efdec6b266fceb817b01c1e", {0x19, 0x29, 0x177});
+    verify_native_region(base, 0x10000000, 0x23260, 284,
+                         "6e4109390ce39b64fb21ab98b94b3b072abde2e74cadf1c5dd6e8fbe436cd758", {0x6, 0x15, 0x8f, 0xc7});
+    verify_native_region(base, 0x10000000, 0x1fc70, 467,
+                         "225fb511d05ac0f2397cab8ff6d9afe4acf4d390b88a3683c58d1f8e497def4c", {0x6, 0x15, 0x5d, 0xd9, 0x181});
+    verify_native_region(base, 0x10000000, 0x23380, 22,
+                         "2d73c3e9bbfb7b137bc9bc4822ed858383e32f7f3d9b0226041b844cc8e6f239", {0x8});
+    verify_native_region(base, 0x10000000, 0x23230, 22,
+                         "e82cc87c360125bf36e009d886bb2b313d9453f8229911f6ad1a159189e140fa", {0x8});
+    verify_native_region(base, 0x10000000, 0x23440, 106,
+                         "5e38c4ee8562c0cca4e6879306722d383f5d2ea9a2a0579faef8c08631519034", {0x6, 0x15, 0x3f});
+    verify_native_region(base, 0x10000000, 0x1eac0, 439,
+                         "073d14ad5d3daab2632638d575930e8ca3e4871f05242407f6d8aa0d41f0c769", {0x6, 0x15, 0x1b3});
+    verify_native_region(base, 0x10000000, 0x23420, 21,
+                         "58d9937f64684244a8683d6b25b23550b2d1e6ab109d300fc09ee39ecaa4f7a5");
+    verify_native_region(base, 0x10000000, 0x233a0, 100,
+                         "b0d7ca7efa293ade7e4bb421f0e30239c0e180f0c4b17758b3423ebb603334d9", {0x60});
+    verify_native_region(base, 0x10000000, 0x1e250, 230,
+                         "00e0d1771a6f85a2dc6619a1d24c121c7e2abe33442afe97bef9d42c8d7d4be4", {0x6, 0x15, 0x99});
+    verify_native_region(base, 0x10000000, 0x20f80, 259,
+                         "1ef5f676d9371c3ae197b335940b62fb21089f55b7635145794b2606e0aed1ac", {0xff});
+    verify_native_region(base, 0x10000000, 0x1e760, 855,
+                         "8d47e486582456a1a58395c54026f6ad550045fb8ec6ec78282d4c2b65c3a7ae", {0x6, 0x18, 0x4a, 0x8f, 0x19e, 0x1c9, 0x291, 0x2b0, 0x32c});
+    verify_native_region(base, 0x10000000, 0x235c0, 22,
+                         "688b27debe890bafc5692ae06ea0594be583696f24070c98599e54808e21773f", {0x8});
+}
+inline std::vector<std::uint8_t> hook_bytes(unsigned rva){switch(rva){
+case 0x1fbc1:return {0x8d,0x8f,0xc8,0x8,0x0,0x0};
+case 0x232f8:return {0x89,0x75,0xec,0xc6,0x45,0xfc,0x5};
+case 0x1fcd4:return {0x89,0x4d,0xd8,0x50,0x8b,0xc1};
+case 0x23380:return {0x55,0x8b,0xec,0x8b,0x45,0x8};
+case 0x23230:return {0x55,0x8b,0xec,0x8b,0x45,0x8};
+case 0x23440:return {0x55,0x8b,0xec,0x6a,0xff};
+case 0x23260:return {0x55,0x8b,0xec,0x6a,0xff};
+case 0x1eac0:return {0x55,0x8b,0xec,0x6a,0xff};
+case 0x23420:return {0x55,0x8b,0xec,0x8b,0x45,0x8};
+case 0x233a0:return {0x55,0x8b,0xec,0x56,0x8b,0xf1};
+case 0x1e250:return {0x55,0x8b,0xec,0x6a,0xff};
+case 0x1eb7d:return {0x8b,0x1b,0x8b,0x8b,0x94,0x2,0x0,0x0};
+case 0x1ec43:return {0x8b,0x4d,0xe0,0x8b,0x1};
+case 0x1e7f9:return {0x89,0x8d,0x34,0xfe,0xff,0xff};
+case 0x235c0:return {0x55,0x8b,0xec,0x8b,0x45,0x8};
+default:throw std::runtime_error("Unknown rejoin hook");}}
+}

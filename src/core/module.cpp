@@ -1,0 +1,68 @@
+#include "module.hpp"
+#include "fixes/farther_zoom/module.hpp"
+#include "fixes/multiplayer_lobby_initialization/module.hpp"
+#include "fixes/multiplayer_pump_counter/module.hpp"
+#include <array>
+
+namespace rf {
+namespace save_load {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace multiplayer_diagnostics {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace bark_trireme_damage {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace object_mask_damage {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace local_mod_scripts {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace local_mod_startup {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace multiplayer_apply {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+namespace multiplayer_mod_description {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
+
+std::span<const FixModule> registered_modules() {
+    static constexpr std::array modules{
+        FixModule{"setupwin_save_load", "Early native multiplayer save participant check",
+                  save_load::check, save_load::hooks},
+        FixModule{"multiplayer_diagnostics", "Host lobby creation diagnostics",
+                  multiplayer_diagnostics::check, multiplayer_diagnostics::hooks},
+        FixModule{"multiplayer_pump_counter", "Restore network pump recursion depth after exceptions",
+                  multiplayer_pump_counter::check, multiplayer_pump_counter::hooks},
+        FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
+                  multiplayer_apply::check, multiplayer_apply::hooks},
+        FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
+                  multiplayer_mod_description::check, multiplayer_mod_description::hooks},
+        FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",
+                  multiplayer_lobby_initialization::check, multiplayer_lobby_initialization::hooks},
+        FixModule{"local_mod_startup", "Apply saved local mod state before loading startup assets",
+                  local_mod_startup::check, local_mod_startup::hooks},
+        FixModule{"local_mod_scripts", "Preserve the selected local package in Solo script paths",
+                  local_mod_scripts::check, local_mod_scripts::hooks},
+        FixModule{"bark_trireme_damage", "Preserve the Bark and Trireme age during startup asset reload",
+                  bark_trireme_damage::check, bark_trireme_damage::hooks},
+        FixModule{"object_mask_damage", "Restore the object mask balance key separator",
+                  object_mask_damage::check, object_mask_damage::hooks},
+        FixModule{"farther_zoom", "Allow the existing farther camera step",
+                  farther_zoom::check, farther_zoom::hooks},
+    };
+    return modules;
+}
+}
