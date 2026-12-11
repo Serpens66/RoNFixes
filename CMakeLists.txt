@@ -35,7 +35,7 @@ target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_ready_slot_guard/modu
 target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_mod_description/module.cpp src/fixes/multiplayer_mod_description/routing.cpp
   src/fixes/multiplayer_mod_acquisition/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_lobby_initialization/module.cpp src/fixes/multiplayer_join_failure/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/farther_zoom/module.cpp)
+target_sources(ronfixes_core PRIVATE src/fixes/farther_zoom/module.cpp src/fixes/graphics_device_diagnostics/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/terrain_vertex_growth/module.cpp src/fixes/terrain_vertex_growth/recovery.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/local_mod_scripts/module.cpp src/fixes/local_mod_startup/module.cpp src/fixes/game_restart/module.cpp src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
 target_sources(ronfixes_core PRIVATE
@@ -156,6 +156,9 @@ if(BUILD_TESTING)
   endif()
 endif()
 if(BUILD_TESTING)
+  add_executable(RoNFixesGraphicsDeviceDiagnosticsTests tests/graphics_device_diagnostics_tests.cpp)
+  target_link_libraries(RoNFixesGraphicsDeviceDiagnosticsTests PRIVATE ronfixes_core)
+  add_test(NAME graphics_device_diagnostics COMMAND RoNFixesGraphicsDeviceDiagnosticsTests)
   add_executable(RoNFixesAdditiveModsTests tests/additive_mods_tests.cpp)
   target_link_libraries(RoNFixesAdditiveModsTests PRIVATE ronfixes_core)
   add_test(NAME additive_mods COMMAND RoNFixesAdditiveModsTests)

@@ -41,6 +41,7 @@
 #include <cstring>
 #ifndef RONFIXES_TEST_HOST
 #include "fixes/game_restart/module.hpp"
+#include "fixes/graphics_device_diagnostics/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
 #include "fixes/multiplayer_connection_deadline/module.hpp"
@@ -111,7 +112,12 @@ extern "C" std::uint32_t WINAPI RoNFixesQueryFeatureV1(const char* id, std::uint
     const std::string_view name(id, length);
     if (!rf::valid_feature_id(name)) return RF_FEATURE_INVALID_ARGUMENT;
     if (!initialized.load(std::memory_order_acquire)) return RF_FEATURE_NOT_READY;
-    return published_features.status(name);
+    const auto feature = published_features.status(name);
+#ifndef RONFIXES_TEST_HOST
+    if (name == "graphics_device_diagnostics" && feature == RF_FEATURE_ACTIVE)
+        return rf::graphics_device_diagnostics::status();
+#endif
+    return feature;
 }
 
 extern "C" std::uint32_t WINAPI RoNFixesRequestCameraZoomV1(std::uint32_t extra_steps) noexcept {
@@ -557,6 +563,11 @@ extern "C" DWORD WINAPI RoNFixesInitialize(void* opaque) noexcept {
                          rf::multiplayer_handle_uniqueness::producer_hooks_at(reinterpret_cast<std::uintptr_t>(sdk)), features);
             auto guard=rf::multiplayer_handle_uniqueness::hooks_at(reinterpret_cast<std::uintptr_t>(sdk));
             append_hooks(sdk_requests, "multiplayer_handle_uniqueness", std::move(guard), features);
+        }
+        if (config.enabled("graphics_device_diagnostics")) {
+            add_plan("graphics_device_diagnostics",
+                rf::graphics_device_diagnostics::loader_requests(reinterpret_cast<std::uintptr_t>(host)),
+                "graphics_device_diagnostics_loader");
         }
         // Reject conflicts across all selected modules before the first byte is changed.
         std::vector<rf::HookRequest> all;

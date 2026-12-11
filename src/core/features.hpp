@@ -24,6 +24,7 @@ inline constexpr Feature features[]{
     {"bark_trireme_damage", false},
     {"farther_zoom", true},
     {"game_restart", true},
+    {"graphics_device_diagnostics", false},
     {"local_mod_scripts", false},
     {"local_mod_startup", false},
     {"mod_observation", false},

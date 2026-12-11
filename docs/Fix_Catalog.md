@@ -18,6 +18,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | Setting or component | Source directory | Behavior and evidence |
 | --- | --- | --- |
 | `mod_observation` | [mod_observation](../src/fixes/mod_observation/) | Optional local observation of game dispatch, verified native file operations, saves and replays. [Event contract](Mod_Observation.md) |
+| `graphics_device_diagnostics` | [graphics_device_diagnostics](../src/fixes/graphics_device_diagnostics/) | Optional capture of the first observed Direct3D device loss. [Capture and hook contract](Graphics_Device_Diagnostics.md) |
 | `setupwin_save_load` | [setupwin_save_load](../src/fixes/setupwin_save_load/) | Defers the mod switch until after participant validation when loading a multiplayer save. Three instrumented rejection paths across two processes. [Contract](SetupWin_Fix_Contract.md#english) |
 | `farther_zoom` | [farther_zoom](../src/fixes/farther_zoom/) | Enables the farther camera step. Covered by `farther_zoom_native` and a local game test. [Camera zoom](Game_Build_And_Local_Mods.md#camera-zoom) |
 | `terrain_vertex_growth` | [terrain_vertex_growth](../src/fixes/terrain_vertex_growth/) | Optional terrain buffer allocation recovery, preserved partial progress and delayed retry. Defaults off. [Contract and deterministic tests](../src/fixes/terrain_vertex_growth/README.md) |
@@ -133,6 +134,7 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 
 | Schalter bzw. Komponente | Quellordner | Wirkung und Nachweis |
 | --- | --- | --- |
+| `graphics_device_diagnostics` | [graphics_device_diagnostics](../src/fixes/graphics_device_diagnostics/) | Optionale Erfassung des ersten beobachteten Direct3D-Geräteverlusts. [Bedienung und Hook-Vertrag](Graphics_Device_Diagnostics.md) |
 | `setupwin_save_load` | [setupwin_save_load](../src/fixes/setupwin_save_load/) | Verschiebt den Modwechsel bis nach der Teilnehmerprüfung eines Multiplayer-Saves. Drei instrumentierte Ablehnungspfade in zwei Prozessen. [Vertrag](SetupWin_Fix_Contract.md) |
 | `farther_zoom` | [farther_zoom](../src/fixes/farther_zoom/) | Gibt die weitere Kamerastufe frei. `farther_zoom_native` und lokaler Spieltest. [Kamerazoom](Game_Build_And_Local_Mods.md#kamerazoom) |
 | `terrain_vertex_growth` | [terrain_vertex_growth](../src/fixes/terrain_vertex_growth/) | Optionale Behandlung fehlgeschlagener Terrain-Pufferzuweisungen mit erhaltenem Teilfortschritt und verzögerter Wiederholung. Standardmäßig aus. [Vertrag und Tests](../src/fixes/terrain_vertex_growth/README.md#deutsch) |
