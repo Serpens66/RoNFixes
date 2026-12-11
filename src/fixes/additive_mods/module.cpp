@@ -224,6 +224,13 @@ std::uint32_t checked_size(std::uintmax_t size) {
     return static_cast<std::uint32_t>(size);
 }
 
+ModMetadata load_partial_metadata(const fs::path& directory) {
+    auto metadata = load_mod_metadata(directory / metadata_filename);
+    if (metadata.network_mode != NetworkMode::networked)
+        throw ContentError(metadata.id + " must declare networkMode=1 for rules.patch.xml");
+    return metadata;
+}
+
 int __fastcall init_mod(void* game_mod, void*, void* package) {
     if (!is_partial(package)) return reinterpret_cast<int(__thiscall*)(void*, void*)>(original_init_mod)(game_mod, package);
     constexpr int file_not_found = 6;
@@ -235,7 +242,7 @@ int __fastcall init_mod(void* game_mod, void*, void* package) {
         if (list_for_solo && field<const std::uint8_t>(package, package_enabled)) {
             const auto root = game_root();
             if (const auto directory = package_root(package, root)) {
-                const auto metadata = load_mod_metadata(*directory / metadata_filename);
+                const auto metadata = load_partial_metadata(*directory);
                 const auto path = *directory / L"Data" / patch_filename;
                 const std::array patches{load_rule_patch(path, metadata.name)};
                 static_cast<void>(merge_rules(root / L"Data" / L"rules.xml", patches));
@@ -276,7 +283,7 @@ void prepare_solo_start(safetyhook::Context& context) {
             throw std::runtime_error("The selected RoNFixes mod is unavailable.");
         auto next = std::make_unique<PreparedRules>();
         next->package = package;
-        next->metadata = load_mod_metadata(*directory / metadata_filename);
+        next->metadata = load_partial_metadata(*directory);
         ensure_native_metadata_fits(next->metadata);
         const std::array patches{load_rule_patch(*directory / L"Data" / patch_filename, next->metadata.name)};
         const auto output = merge_rules(root / L"Data" / L"rules.xml", patches);
@@ -290,7 +297,7 @@ void prepare_solo_start(safetyhook::Context& context) {
         }
         if (!next->owns_directory) throw std::runtime_error("Could not create the RoNFixes rules cache.");
         next->file = next->directory / L"rules.xml";
-        write_rules_cache(next->file, output.xml);
+        write_immutable_content(next->file, output.xml);
         next->size = checked_size(output.xml.size());
         next->native_path = std::make_unique<OwnedNativeString>(next->file.c_str());
         prepared = std::move(next);
@@ -411,7 +418,7 @@ std::vector<ModSource> snapshot_sources(const fs::path& root) {
         if (!is_partial(node->package)) continue;
         try {
             if (const auto directory = package_root(node->package, root)) {
-                const auto metadata = load_mod_metadata(*directory / metadata_filename);
+                const auto metadata = load_partial_metadata(*directory);
                 ensure_native_metadata_fits(metadata);
                 const std::array patches{load_rule_patch(*directory / L"Data" / patch_filename, metadata.name)};
                 static_cast<void>(merge_rules(root / L"Data" / L"rules.xml", patches));

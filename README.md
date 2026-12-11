@@ -34,13 +34,17 @@ Open Steam and sign in. Run the portable Windows starter if you use the prebuilt
 .\RoNFixesLauncher.exe --game "D:\Games\Rise of Nations\riseofnations.exe"
 ~~~
 
-The standalone launcher reads `RoNFixes.ini` from its own directory by default. Change the switches under `[fixes]` and restart through the launcher. Use `--config` to select another profile. The normal Steam Play button starts the unpatched game. [Standard profile](config/RoNFixes.ini) · [Launcher options and logs](docs/Build_and_Packaging.md#launcher-options).
+The standalone launcher reads `RoNFixes.ini` from its own directory by default. Change the switches under `[fixes]` and restart through the launcher. Use `--config` to select another profile. For a comparison run through the launcher with every game hook disabled, select `--config .\AllesAus.ini`. The normal Steam Play button starts the unpatched game. [All-off profile](config/AllesAus.ini) · [Standard profile](config/RoNFixes.ini) · [Launcher options and logs](docs/Build_and_Packaging.md#launcher-options).
 
 For Linux, use the [Steam and Proton guide](docs/Linux_Steam_Proton.md#english).
 
+## Author mods
+
+Use the [package manifest and validator](docs/Mod_Packages.md) for stable IDs, dependencies, network modes and offline session comparison.
+
 ## Build or reuse a fix
 
-The [build and packaging guide](docs/Build_and_Packaging.md#english) covers the Win32 build, offline tests and portable packages. The [fix catalog](docs/Fix_Catalog.md#english) links to the module source and its test evidence. For porting a module, see the [hook and rollback contracts](docs/Architecture.md#english).
+The [build and packaging guide](docs/Build_and_Packaging.md#english) covers the Win32 build, offline tests and portable packages. The [fix catalog](docs/Fix_Catalog.md#english) links to the module source and its test evidence. For adding or porting a module, see the [hook and rollback contracts](docs/Architecture.md#add-a-module). An independently built Win32 mod can query which RoNFixes features are active and keep its existing behavior when the feature is missing. XML and BHS mods can continue to use regular packages and the optional additive rule format. [Status API](docs/Architecture.md#feature-status-api-v1) · [Additive rule mods](docs/Additive_Mods.md#english)
 
 RoNFixes is released under the [MIT License](LICENSE). Dependencies retain their own licenses. [Dependency versions and licenses](third_party/Versions.md#english).
 
@@ -90,13 +94,17 @@ Der Teststand der optionalen Multiplayer-Fixes variiert. Der [Fix-Katalog](docs/
 .\RoNFixesLauncher.exe --game "D:\Spiele\Rise of Nations\riseofnations.exe"
 ~~~
 
-Der eigenständige Launcher liest standardmäßig die `RoNFixes.ini` aus seinem eigenen Ordner. Ändere die Schalter unter `[fixes]` und starte das Spiel über den Launcher neu. Mit `--config` wählst du ein anderes Profil. Über die normale Steam-Schaltfläche startest du das ungepatchte Spiel. [Standardprofil](config/RoNFixes.ini) · [Launcher-Optionen und Logs](docs/Build_and_Packaging.md#launcher-optionen).
+Der eigenständige Launcher liest standardmäßig die `RoNFixes.ini` aus seinem eigenen Ordner. Ändere die Schalter unter `[fixes]` und starte das Spiel über den Launcher neu. Mit `--config` wählst du ein anderes Profil. Für einen Vergleichslauf ohne Spiel-Hooks wählst du `--config .\AllesAus.ini`. Über die normale Steam-Schaltfläche startest du das ungepatchte Spiel. [Profil ohne Hooks](config/AllesAus.ini) · [Standardprofil](config/RoNFixes.ini) · [Launcher-Optionen und Logs](docs/Build_and_Packaging.md#launcher-optionen).
 
 Unter Linux folge der [Anleitung für Steam und Proton](docs/Linux_Steam_Proton.md#deutsch).
 
+## Mods erstellen
+
+Das [Modpaket- und Prüfwerkzeug](docs/Mod_Packages.md#deutsch) dokumentiert Paket-IDs, Abhängigkeiten, Netzwerkmodi und den Vergleich von Sitzungsdaten.
+
 ## Selbst bauen oder einen Fix übernehmen
 
-Die [Build- und Paketanleitung](docs/Build_and_Packaging.md#deutsch) erklärt den Win32-Build, die Offline-Tests und die portablen Pakete. Der [Fix-Katalog](docs/Fix_Catalog.md#deutsch) führt zum Modulcode und zu den Testnachweisen. Für eine Portierung beschreiben die [Entwicklerhinweise](docs/Architecture.md#deutsch) die Hook-Anforderungen und das sichere Rückgängigmachen.
+Die [Build- und Paketanleitung](docs/Build_and_Packaging.md#deutsch) erklärt den Win32-Build, die Offline-Tests und die portablen Pakete. Der [Fix-Katalog](docs/Fix_Catalog.md#deutsch) führt zum Modulcode und zu den Testnachweisen. Die [Entwicklerhinweise](docs/Architecture.md#ein-weiteres-modul-hinzufügen) erklären, wie du ein Modul ergänzt oder portierst. Ein separat gebauter Win32-Mod kann abfragen, welche RoNFixes-Funktionen aktiv sind, und bei fehlender Funktion sein bisheriges Verhalten verwenden. XML- und BHS-Mods können weiterhin reguläre Pakete und das optionale additive Regelformat nutzen. [Status-API](docs/Architecture.md#status-api-v1) · [Additive Regelmods](docs/Additive_Mods.md#deutsch)
 
 RoNFixes steht unter der [MIT-Lizenz](LICENSE). Die verwendeten Bibliotheken behalten ihre jeweiligen Lizenzen. [Versionen und Lizenzen der Abhängigkeiten](third_party/Versions.md#deutsch).
 

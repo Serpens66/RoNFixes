@@ -69,27 +69,66 @@ std::string utf8(std::wstring_view value) {
     if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), result.data(), length, nullptr, nullptr)) throw std::runtime_error("UTF-8 conversion failed");
     return result;
 }
-std::string sha256(std::span<const std::uint8_t> bytes) {
-    // BCryptDestroyHash must run before the caller-owned state buffer is freed.
-    std::vector<UCHAR> hash_object;
-    BCRYPT_ALG_HANDLE provider{}; BCRYPT_HASH_HANDLE hash{};
-    if (BCryptOpenAlgorithmProvider(&provider, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) throw std::runtime_error("SHA256 provider failed");
-    struct Cleanup { BCRYPT_ALG_HANDLE& p; BCRYPT_HASH_HANDLE& h; ~Cleanup(){ if(h) BCryptDestroyHash(h); if(p) BCryptCloseAlgorithmProvider(p,0); } } cleanup{provider,hash};
-    DWORD length{}, returned{};
-    if (BCryptGetProperty(provider, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&length), sizeof(length), &returned, 0) < 0) throw std::runtime_error("SHA256 property failed");
-    hash_object.resize(length);
-    if (BCryptCreateHash(provider, &hash, hash_object.data(), length, nullptr, 0, 0) < 0) throw std::runtime_error("SHA256 create failed");
-    // Bound each Win32 length conversion; PE files and test blobs are far smaller.
-    while (!bytes.empty()) {
-        auto count = static_cast<ULONG>((std::min)(bytes.size(), std::size_t{1 << 20}));
-        if (BCryptHashData(hash, const_cast<PUCHAR>(bytes.data()), count, 0) < 0) throw std::runtime_error("SHA256 update failed");
-        bytes = bytes.subspan(count);
+namespace {
+class Sha256 {
+    std::vector<UCHAR> hash_object_;
+    BCRYPT_ALG_HANDLE provider_{};
+    BCRYPT_HASH_HANDLE hash_{};
+
+    void close() noexcept {
+        if (hash_) BCryptDestroyHash(hash_);
+        if (provider_) BCryptCloseAlgorithmProvider(provider_, 0);
     }
-    std::array<UCHAR,32> digest{};
-    if (BCryptFinishHash(hash, digest.data(), static_cast<ULONG>(digest.size()), 0) < 0) throw std::runtime_error("SHA256 finish failed");
-    const char* hex = "0123456789abcdef"; std::string result;
-    for (auto value : digest) { result += hex[value >> 4]; result += hex[value & 15]; }
-    return result;
+public:
+    Sha256() {
+        try {
+            if (BCryptOpenAlgorithmProvider(&provider_, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
+                throw std::runtime_error("SHA256 provider failed");
+            DWORD length{}, returned{};
+            if (BCryptGetProperty(provider_, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&length),
+                                  sizeof(length), &returned, 0) < 0)
+                throw std::runtime_error("SHA256 property failed");
+            hash_object_.resize(length);
+            if (BCryptCreateHash(provider_, &hash_, hash_object_.data(), length, nullptr, 0, 0) < 0)
+                throw std::runtime_error("SHA256 create failed");
+        } catch (...) {
+            close();
+            throw;
+        }
+    }
+
+    ~Sha256() { close(); }
+    Sha256(const Sha256&) = delete;
+    Sha256& operator=(const Sha256&) = delete;
+
+    void update(std::span<const std::uint8_t> bytes) {
+        while (!bytes.empty()) {
+            const auto count = static_cast<ULONG>((std::min)(bytes.size(), std::size_t{1 << 20}));
+            if (BCryptHashData(hash_, const_cast<PUCHAR>(bytes.data()), count, 0) < 0)
+                throw std::runtime_error("SHA256 update failed");
+            bytes = bytes.subspan(count);
+        }
+    }
+
+    std::string finish() {
+        std::array<UCHAR, 32> digest{};
+        if (BCryptFinishHash(hash_, digest.data(), static_cast<ULONG>(digest.size()), 0) < 0)
+            throw std::runtime_error("SHA256 finish failed");
+        constexpr char hex[] = "0123456789abcdef";
+        std::string result;
+        for (auto value : digest) {
+            result += hex[value >> 4];
+            result += hex[value & 15];
+        }
+        return result;
+    }
+};
+}
+
+std::string sha256(std::span<const std::uint8_t> bytes) {
+    Sha256 hash;
+    hash.update(bytes);
+    return hash.finish();
 }
 std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
@@ -100,7 +139,18 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
     if (!input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()))) throw std::runtime_error("File read failed");
     return data;
 }
-std::string file_sha256(const std::filesystem::path& path) { return sha256(read_file(path)); }
+std::string file_sha256(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw std::runtime_error("Cannot open " + utf8(path.wstring()));
+    Sha256 hash;
+    std::array<std::uint8_t, 64 * 1024> buffer{};
+    while (input) {
+        input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
+        hash.update(std::span(buffer).first(static_cast<std::size_t>(input.gcount())));
+    }
+    if (!input.eof() || input.bad()) throw std::runtime_error("File read failed: " + utf8(path.wstring()));
+    return hash.finish();
+}
 std::string environment_description() {
     using Version = const char* (__cdecl*)();
     auto ntdll = GetModuleHandleW(L"ntdll.dll");

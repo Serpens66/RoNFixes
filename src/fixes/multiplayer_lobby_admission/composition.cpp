@@ -20,6 +20,10 @@ void compose_join_return_hooks(std::vector<HookRequest>& hooks){
     update_return=reinterpret_cast<safetyhook::MidHookFn>(update->destination);
     admission_return=reinterpret_cast<safetyhook::MidHookFn>(admission->destination);
     update->name="admission_update_join_return";update->destination=reinterpret_cast<void*>(joined);
+    if (!admission->feature_id.empty()) {
+        if (!update->feature_id.empty()) update->feature_id += ", ";
+        update->feature_id += admission->feature_id;
+    }
     hooks.erase(admission);
 }
 }

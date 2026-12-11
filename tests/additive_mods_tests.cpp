@@ -113,11 +113,11 @@ int main() try {
 
     const auto info = files / L"ronfixes-info.xml";
     fixture(info, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-        "<ROOT format=\"1\"><INFO name=\"Änderungen\" version=\"1.2\" description=\"Übersicht\"/>"
+        "<ROOT format=\"2\"><INFO id=\"tester.rules\" networkMode=\"1\" name=\"Änderungen\" version=\"1.2.0\" description=\"Übersicht\"/>"
         "<DESCRIPTION><H>Regeln</H><P>A<BR/><B>Fett</B></P><UL><LI><I>Öl</I></LI></UL><P>" +
         std::string(4096, 'z') + "</P></DESCRIPTION></ROOT>");
     const auto metadata = load_mod_metadata(info);
-    verify(metadata.name == L"Änderungen" && metadata.version == L"1.2" && metadata.summary == L"Übersicht",
+    verify(metadata.name == L"Änderungen" && metadata.version == L"1.2.0" && metadata.summary == L"Übersicht",
            "Unicode metadata failed");
     bool heading = false, italic = false, bold = false, long_text = false;
     std::wstring plain;
@@ -130,7 +130,7 @@ int main() try {
     }
     verify(heading && italic && bold && long_text && plain.find(L"A\nFett") != std::wstring::npos &&
            plain.find(L"\u2022 Öl") != std::wstring::npos, "Description formatting did not survive parsing");
-    fixture(info, "<ROOT format=\"1\"><INFO name=\"Demo\" description=\"Fallback\" version=\"1\"/>"
+    fixture(info, "<ROOT format=\"2\"><INFO id=\"tester.rules\" networkMode=\"1\" name=\"Demo\" description=\"Fallback\" version=\"1.0.0\"/>"
                   "<DESCRIPTION><INVALID/></DESCRIPTION></ROOT>");
     const auto fallback = load_mod_metadata(info);
     verify(fallback.description.size() == 1 && fallback.description[0].text == L"Fallback", "Missing summary fallback");
@@ -138,13 +138,13 @@ int main() try {
     const auto cache = files / L"cache/rules.xml";
     std::exception_ptr background_error;
     std::jthread writer([&] {
-        try { write_rules_cache(cache, merged.xml); }
+        try { write_immutable_content(cache, merged.xml); }
         catch (...) { background_error = std::current_exception(); }
     });
-    write_rules_cache(cache, merged.xml);
+    write_immutable_content(cache, merged.xml);
     writer.join();
     if (background_error) std::rethrow_exception(background_error);
-    rejects([&] { write_rules_cache(cache, single.xml); }, "immutable");
+    rejects([&] { write_immutable_content(cache, single.xml); }, "immutable");
     verify(read(cache) == merged.xml, "Cache content changed");
 
     const auto mods = files / L"mods";

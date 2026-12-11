@@ -61,7 +61,7 @@ int wmain(int argc,wchar_t** argv) {
         check(rf::parse_config("[fixes]\nmultiplayer_create_pre_submit=true").enabled("multiplayer_create_pre_submit"),"Create pre-submit opt in");
         check(!rf::parse_config("[fixes]\nmultiplayer_create_pre_submit=false").enabled("multiplayer_create_pre_submit"),"Create pre-submit explicit off");
         check(!rf::Config{}.enabled("multiplayer_lobby_admission"),"Admission defaults off");
-        check(rf::parse_config("[fixes]\nmultiplayer_lobby_admission=true").enabled("multiplayer_lobby_admission"),"Admission opt in");
+        rejects([]{rf::parse_config("[fixes]\nmultiplayer_lobby_admission=true");},"Admission needs its lifecycle and callback companions");
         check(!rf::Config{}.enabled("multiplayer_handle_uniqueness"),"Handle uniqueness defaults off");
         check(rf::parse_config("[fixes]\nmultiplayer_handle_uniqueness=true").enabled("multiplayer_handle_uniqueness"),"Handle uniqueness opt in");
         check(rf::parse_config("[fixes]\nmultiplayer_log_capacity=true").enabled("multiplayer_log_capacity"),"Log capacity opt in");
@@ -75,7 +75,7 @@ int wmain(int argc,wchar_t** argv) {
             catch(const std::exception&){rejected=true;}
             check(rejected==bool(((mask&1)&&!(mask&2))||((mask&2)&&!(mask&4))),"Search cleanup dependency matrix");
         }
-        for(auto id:{"multiplayer_name_slot","multiplayer_invitation_intent","multiplayer_ready_slot_guard","multiplayer_cache_replay","multiplayer_member_removed","multiplayer_context_retention","multiplayer_lifecycle","multiplayer_create_error","multiplayer_session_failure","multiplayer_join_failure","multiplayer_rejoin_guard","multiplayer_owner_guard","multiplayer_start_attempt","multiplayer_update_completion","multiplayer_mod_description","multiplayer_lobby_initialization"}) {
+        for(auto id:{"multiplayer_name_slot","multiplayer_invitation_intent","multiplayer_ready_slot_guard","multiplayer_cache_replay","multiplayer_member_removed","multiplayer_context_retention","multiplayer_lifecycle","multiplayer_create_error","multiplayer_session_failure","multiplayer_join_failure","multiplayer_owner_guard","multiplayer_start_attempt","multiplayer_mod_description","multiplayer_lobby_initialization"}) {
             check(!rf::parse_config("").enabled(id),"Additional proxy fix defaults off");
             check(rf::parse_config(std::string("[fixes]\n")+id+"=true").enabled(id),"Additional proxy fix opt in");
             check(!rf::parse_config(std::string("[fixes]\n")+id+"=false").enabled(id),"Additional proxy fix explicit off");
@@ -129,12 +129,34 @@ int wmain(int argc,wchar_t** argv) {
         const std::array<std::uint8_t,11> third{0xb8,7,0,0,0,0x90,0x90,0x90,0x90,0x90,0xc3};
         std::copy(third.begin(),third.end(),code+128); check(FlushInstructionCache(GetCurrentProcess(),code,4096)!=FALSE,"Flush fixture");
         auto call=[&](int offset) { return reinterpret_cast<DWORD(WINAPI*)()>(code+offset)(); };
-        rf::HookManager manager(code,4096);
+        rf::HookManager manager(code,4096,"fixture.exe");
         rf::HookRequest one{"one",0,first,rf::HookKind::inline_hook,reinterpret_cast<void*>(replacement)};
         rf::HookRequest two{"two",64,second,rf::HookKind::inline_hook,reinterpret_cast<void*>(replacement)};
-        auto mismatch=one; mismatch.expected[1]=6;
-        rejects([&]{manager.install("wrong_bytes",std::span(&mismatch,1));},"Wrong hook bytes rejected");
-        check(call(0)==7 && manager.count()==0,"Mismatch leaves original code");
+        one.feature_id="feature_one";
+        two.feature_id="feature_two";
+        const auto diagnostic = [&](std::span<const rf::HookRequest> requests) {
+            try { manager.validate(requests); }
+            catch(const std::runtime_error& error) { return std::string(error.what()); }
+            return std::string{};
+        };
+        auto mismatch=two; mismatch.expected[1]=6;
+        const std::array mismatching_plan{one, mismatch};
+        const auto mismatch_reason=diagnostic(mismatching_plan);
+        check(mismatch_reason.starts_with("Instruction bytes differ") &&
+              mismatch_reason.contains("fixture.exe [feature_two] two at RVA 0x40"),
+              "Byte mismatch identifies the binary, feature, hook and RVA");
+        auto overlap=one;
+        overlap.name="overlap";
+        overlap.feature_id="feature_overlap";
+        const std::array overlapping_plan{one, overlap};
+        const auto overlap_reason=diagnostic(overlapping_plan);
+        check(overlap_reason.starts_with("Overlapping requested hook contracts") &&
+              overlap_reason.contains("fixture.exe [feature_one] one at RVA 0x0") &&
+              overlap_reason.contains("fixture.exe [feature_overlap] overlap at RVA 0x0"),
+              "Overlap identifies both hooks and their features");
+        check(std::memcmp(code,first.data(),first.size())==0 &&
+              std::memcmp(code+64,second.data(),second.size())==0 && manager.count()==0,
+              "Rejected plans leave both hook sites untouched");
         std::array pair{one,two};
         rejects([&]{manager.install_test_failure("rollback",pair,1);},"Simulated second activation failure");
         check(call(0)==7 && call(64)==11 && manager.count()==0,"All enabled hooks rolled back");
@@ -149,7 +171,11 @@ int wmain(int argc,wchar_t** argv) {
               "Invalid receiver plan leaves code and original pointer untouched");
         manager.install("a",std::span(&one,1)); check(call(0)==99,"Real inline hook active");
         check(original && reinterpret_cast<DWORD(WINAPI*)()>(original)()==7,"Published original trampoline callable");
-        rejects([&]{manager.install("b",std::span(&one,1));},"Other module overlap rejected");
+        const auto installed_reason=diagnostic(std::span(&overlap,1));
+        check(installed_reason.starts_with("Hook conflicts with installed hook") &&
+              installed_reason.contains("fixture.exe [feature_one] one at RVA 0x0") &&
+              installed_reason.contains("fixture.exe [feature_overlap] overlap at RVA 0x0"),
+              "Installed overlap identifies both hooks and their features");
         check(call(0)==99 && manager.count()==1,"Existing module retained after conflict");
         manager.remove("a"); check(call(0)==7 && manager.count()==0 && !original,"Removal restores original and clears receiver");
         rf::HookRequest middle{"middle",133,{0x90,0x90,0x90,0x90,0x90,0xc3},rf::HookKind::mid_hook,reinterpret_cast<void*>(mid)};

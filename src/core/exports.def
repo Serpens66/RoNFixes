@@ -1,3 +1,5 @@
 LIBRARY
 EXPORTS
     RoNFixesInitialize=_RoNFixesInitialize@4
+    RoNFixesQueryFeatureV1=_RoNFixesQueryFeatureV1@8
+    RoNFixesReadModEventV1=_RoNFixesReadModEventV1@16

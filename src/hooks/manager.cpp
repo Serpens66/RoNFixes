@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <cstring>
+#include <format>
 #include <stdexcept>
 namespace rf {
 HookManager::~HookManager() {
@@ -22,24 +23,47 @@ static void check_memory(void* address,std::size_t size) {
     }
 }
 void HookManager::validate(std::span<const HookRequest> requests) const {
+    validate(requests, {});
+}
+void HookManager::validate(std::span<const HookRequest> requests, std::string_view transaction) const {
+    const auto location = [&](std::string_view name, std::string_view feature_id, std::uint32_t rva) {
+        return std::format("{} [{}] {} at RVA 0x{:X}", binary_name_,
+                           feature_id.empty() ? std::string_view("unattributed") : feature_id, name, rva);
+    };
+    const auto request_location = [&](const HookRequest& request) {
+        const auto feature = request.feature_id.empty() ? transaction : std::string_view(request.feature_id);
+        return location(request.name, feature, request.rva);
+    };
     for(std::size_t i=0;i<requests.size();++i) {
         const auto& request=requests[i];
-        if(request.original_out && (request.kind!=HookKind::inline_hook || *request.original_out)) throw std::runtime_error("Invalid original trampoline receiver");
-        if(request.expected.size()<5 || !request.destination || request.rva>size_ || request.expected.size()>size_-request.rva) throw std::runtime_error("Invalid hook contract: "+request.name);
+        if(request.original_out && (request.kind!=HookKind::inline_hook || *request.original_out))
+            throw std::runtime_error("Invalid original trampoline receiver: "+request_location(request));
+        if(request.expected.size()<5 || !request.destination || request.rva>size_ || request.expected.size()>size_-request.rva)
+            throw std::runtime_error("Invalid hook contract: "+request_location(request));
         for (std::size_t j = 0; j < i; ++j) {
             const auto& other = requests[j];
             // Both slots can look empty at validation time, but the second write
             // would replace the first hook's original call target during activation.
             if (request.original_out && request.original_out == other.original_out) {
-                throw std::runtime_error("Original trampoline receiver shared by " + other.name + " and " + request.name);
+                throw std::runtime_error("Original trampoline receiver shared by " + request_location(other) + " and " + request_location(request));
             }
             if (ranges_overlap(request.rva, request.expected.size(), other.rva, other.expected.size())) {
-                throw std::runtime_error("Overlapping requested hook contracts");
+                throw std::runtime_error("Overlapping requested hook contracts: " + request_location(other) + " and " + request_location(request));
             }
         }
-        for(const auto& previous:installed_) if(ranges_overlap(request.rva,request.expected.size(),previous.range.start,previous.range.length)) throw std::runtime_error("Hook conflict with module "+previous.range.module);
-        check_memory(base_+request.rva,request.expected.size());
-        if(std::memcmp(base_+request.rva,request.expected.data(),request.expected.size())) throw std::runtime_error("Instruction bytes differ: "+request.name);
+        for(const auto& previous:installed_) {
+            const auto& range = previous.range;
+            if(ranges_overlap(request.rva,request.expected.size(),range.start,range.length))
+                throw std::runtime_error("Hook conflicts with installed hook: " + request_location(request) + " and "
+                                         + location(range.site,range.feature_id,range.start));
+        }
+        try {
+            check_memory(base_+request.rva,request.expected.size());
+        } catch(const std::runtime_error& error) {
+            throw std::runtime_error(std::string(error.what()) + ": " + request_location(request));
+        }
+        if(std::memcmp(base_+request.rva,request.expected.data(),request.expected.size()))
+            throw std::runtime_error("Instruction bytes differ: "+request_location(request));
     }
 }
 void HookManager::install(std::string_view module,std::span<const HookRequest> requests) {
@@ -50,7 +74,7 @@ void HookManager::install_test_failure(std::string_view module,std::span<const H
 #endif
 void HookManager::install_impl(std::string_view module,std::span<const HookRequest> requests,std::size_t fail_index) {
     if(std::any_of(installed_.begin(),installed_.end(),[&](const auto& item){ return item.range.module==module; })) throw std::runtime_error("Module already installed");
-    validate(requests);
+    validate(requests,module);
     std::vector<Installed> prepared; prepared.reserve(requests.size());
     for(const auto& request:requests) {
         Hook hook;
@@ -65,7 +89,9 @@ void HookManager::install_impl(std::string_view module,std::span<const HookReque
         }
         auto actual=std::visit([](auto& h){ return h.original_bytes().size(); },hook);
         if(actual>request.expected.size()) throw std::runtime_error("Trampoline exceeds audited bytes: "+request.name);
-        prepared.push_back({{std::string(module),request.rva,static_cast<std::uint32_t>(request.expected.size())},std::move(hook),request.original_out});
+        prepared.push_back({{std::string(module), request.rva, static_cast<std::uint32_t>(request.expected.size()),
+                             request.name, request.feature_id.empty() ? std::string(module) : request.feature_id},
+                            std::move(hook), request.original_out});
     }
     // Reserve before enabling: allocation failure must not strand live hooks outside ownership.
     installed_.reserve(installed_.size()+prepared.size());

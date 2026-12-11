@@ -8,14 +8,17 @@ Set `additive_mods=true` in the `[fixes]` section of your RoNFixes INI and start
 
 ## Author a Workshop package
 
+See the [manifest and validator](Mod_Packages.md) for mode, identity and dependency conventions.
+
 Use the existing Workshop publishing flow. An author can stage the following files in an ordinary local mod folder. Subscribers use the registered Steam installation of the package automatically.
 
 `ronfixes-info.xml` at the package root:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<ROOT format="1">
-  <INFO name="More farms" version="1.0" description="Seven farms per city."/>
+<ROOT format="2">
+  <INFO id="example.more_farms" name="More farms" version="1.0.0"
+        description="Seven farms per city." networkMode="1"/>
   <DESCRIPTION>
     <H>More farms</H>
     <P>Build <B>seven</B> farms per ordinary city.</P>

@@ -1,0 +1,64 @@
+#pragma once
+
+#include <RoNFixes/mod_events.h>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace rf::mods {
+
+struct ObservedFile {
+    RoNFixesModOrigin origin;
+    std::string package;
+    std::string file;
+};
+
+// Interpret an observed path only within a local package directory or a
+// Steam Workshop app-folder layout. Never infer activation from disk contents.
+std::optional<ObservedFile> identify_observed_mod(const std::filesystem::path& game_root,
+                                                  const std::filesystem::path& absolute_file);
+
+class ModObservation {
+    struct Context {
+        std::uint64_t instance;
+        std::string name;
+        std::set<std::filesystem::path> observed_files;
+    };
+
+    std::filesystem::path game_root_;
+    std::size_t capacity_;
+    std::uint64_t sequence_{};
+    std::uint64_t next_context_{1};
+    std::vector<Context> contexts_;
+    std::deque<RoNFixesModEventV1> events_;
+    mutable std::mutex mutex_;
+
+    RoNFixesModEventV1 push_event(const Context& context, RoNFixesModEventKind kind,
+                                RoNFixesModFileSource source = RF_MOD_SOURCE_NONE,
+                                const ObservedFile* file = nullptr);
+
+public:
+    explicit ModObservation(std::filesystem::path game_root, std::size_t capacity = 1024);
+    RoNFixesModEventV1 enter(std::string_view mode);
+    std::optional<RoNFixesModEventV1> leave();
+    std::optional<RoNFixesModEventV1> file(const std::filesystem::path& absolute_file,
+                                            RoNFixesModFileSource source);
+    RoNFixesModEventV1 artifact(RoNFixesModEventKind kind, const std::filesystem::path& absolute_file);
+    RoNFixesModEventResult read(std::uint64_t after_sequence, RoNFixesModEventV1& event) const;
+};
+
+void initialize_mod_observation(const std::filesystem::path& game_root);
+bool enter_observed_context(std::string_view mode) noexcept;
+void leave_observed_context() noexcept;
+void observe_opened_file(std::wstring_view path, RoNFixesModFileSource source) noexcept;
+void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path) noexcept;
+std::uint32_t read_mod_event(std::uint64_t after_sequence, RoNFixesModEventV1* event,
+                             std::uint32_t size) noexcept;
+
+}

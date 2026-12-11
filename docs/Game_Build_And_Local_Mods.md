@@ -14,7 +14,7 @@ In the Windows test, the disabled entry used the original menu files after resta
 
 ## Reload Assets and the successor process
 
-“Reload Assets” ends the running game instance and requests a restart. The adapter passes the native restart request to the launcher, which starts the next process through the same bootstrap. The mechanism uses shared memory set up when the launcher starts the game and waits for verified native cleanup. The exit code alone is insufficient to trigger a restart. [Game adapter](../src/fixes/game_restart/) · [Launcher](../src/launcher/).
+“Reload Assets” ends the running game instance and requests a restart. The adapter passes the native restart request to the launcher, which starts the next process through the same bootstrap. The launcher sets up shared memory at startup and waits for native cleanup before starting the successor. With `game_restart=false` under `[fixes]`, the game handles the restart itself and the successor runs without RoNFixes. The exit code alone is insufficient to trigger a managed restart. [Game adapter](../src/fixes/game_restart/) · [Launcher](../src/launcher/).
 
 The Windows test observed a marked texture, an asset reload, and a switch to the original files in a new process. The result applies to the launcher path and the tested build.
 
@@ -44,7 +44,7 @@ Unter Windows zeigte der deaktivierte Eintrag nach einem Neustart wieder die Ori
 
 ## Reload Assets und Nachfolgeprozess
 
-„Reload Assets“ beendet die laufende Spielinstanz und veranlasst einen Neustart. Der Adapter übergibt die native Neustartanforderung an den Launcher, der den nächsten Prozess wieder durch denselben Bootstrap startet. Der Mechanismus beruht auf einer beim eigenen Start bereitgestellten Speicherzuordnung und auf nachgewiesener nativer Bereinigung. Der Exitcode allein löst keinen Neustart aus. [Spieladapter](../src/fixes/game_restart/) · [Launcher](../src/launcher/).
+„Reload Assets“ beendet die laufende Spielinstanz und veranlasst einen Neustart. Der Adapter übergibt die native Neustartanforderung an den Launcher, der den nächsten Prozess wieder durch denselben Bootstrap startet. Der Launcher richtet beim Start gemeinsamen Speicher ein und wartet vor dem Start des Folgeprozesses auf die native Bereinigung. Bei `game_restart=false` unter `[fixes]` übernimmt das Spiel den Neustart selbst und der Folgeprozess läuft ohne RoNFixes. Der Exitcode allein löst keinen verwalteten Neustart aus. [Spieladapter](../src/fixes/game_restart/) · [Launcher](../src/launcher/).
 
 Unter Windows wurde die Folge aus markierter Textur, Neuladen und Umschaltung auf die Originaldateien in einem neuen Prozess beobachtet. Das Ergebnis gilt für den Launcherpfad und den getesteten Build.
 

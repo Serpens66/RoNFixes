@@ -16,7 +16,7 @@ The bootstrap request contains magic, version, size, and bounded UTF-16 paths. S
 
 The production DLL verifies the full EXE SHA-256, PE32 machine type, and RSDS CodeView GUID and age. It accepts only the baseline pinned in `src/game/ee2024/build.hpp`. Each hook has an RVA and a complete validated byte sequence. Its address is the loaded module base plus that RVA. Unrecognized binaries remain unpatched.
 
-A `FixModule` provides an ID, description, eligibility check, and hook plan. The [EXE fix registry](../src/core/module.cpp) points to independent implementations. The [runtime integration](../src/core/runtime.cpp) also connects fixes that need a library, shared hook, or long-lived adapter. The [fix catalog](Fix_Catalog.md#english) describes these assignments and INI dependencies. Before the first change, the runtime checks all selected module contracts for byte mismatches, bounds, and overlaps. Conflict detection covers the entire validated region, including bytes beyond the jump. Modules that share a hook site require a deliberately shared adapter.
+The [feature catalog](../src/core/features.hpp) defines stable IDs, defaults for omitted INI settings, requirements between switches, and features supplied by bundles. A `FixModule` supplies the eligibility check and hook plan for an independent EXE fix. The [EXE fix registry](../src/core/module.cpp) points to independent implementations. The [runtime integration](../src/core/runtime.cpp) also connects fixes that need a library, shared hook, or long-lived adapter. The [fix catalog](Fix_Catalog.md#english) describes these assignments and INI dependencies. Before the first change, the runtime checks all selected module contracts for byte mismatches, bounds, and overlaps. Conflict detection covers the entire validated region, including bytes beyond the jump. Modules that share a hook site require a deliberately shared adapter.
 
 Each inline hook that calls the original needs its own initially empty trampoline slot. The slot must remain alive through rollback. Multiple hooks may use the same detour code, but they must store their original trampolines in distinct variables. Otherwise earlier hooks would call the last published trampoline. `HookManager` rejects that plan before activation.
 
@@ -28,11 +28,33 @@ On Windows the pinned SafetyHook revision temporarily protects memory pages and 
 
 1. Audit the vanilla function, including states, ABI, lifetime, SEH cleanup, and reentrancy. Record the evidence and test limits in the module.
 2. Document build-specific RVAs, complete expected instruction bytes, register and stack assumptions, and ownership at the hook site. Keep contracts used by one fix with that fix. Shared native data and adapters belong under `game/ee2024`.
-3. Implement the module under `fixes/<id>`. Add its INI key and default to `core/config.hpp`. Register independent EXE hooks in `core/module.cpp` and connect composed hook plans in `core/runtime.cpp`. The `check` function verifies eligibility, `hooks` describes the plan, and `HookManager` installs it.
+3. Implement the module under `fixes/<id>`. Declare its ID, omitted-setting default, and any dependencies or bundled features in the feature catalog. Add the option to the fix catalog and the all-off profile. Register independent EXE hooks in `core/module.cpp` and connect composed hook plans in `core/runtime.cpp`. The `check` function verifies eligibility, `hooks` describes the plan, and `HookManager` installs it.
 4. Keep per-attempt state within the relevant fix, scoped by SetupWin instance and nested call. Unverified vanilla behavior requires a feature-specific audit.
 5. Check reproduction, corrected behavior, repeated use, and rollback. Where fixes share a hook site, verify their combined installation. Document the reproducible test and its limits in the module folder or a guide in this repository.
 
+For a small independent EXE example, follow `farther_zoom` from its catalog entry to the registry in `core/module.cpp` and the implementation under `fixes/farther_zoom`. The implementation supplies only its own eligibility check and hook plan. A feature that shares a site belongs in the existing adapter for that site.
+
 The test DLL `RoNFixesProbe.dll` is a separate build target with a marker-controlled test adapter. Only the probe recognizes that marker. Production still requires the approved game baseline.
+
+## Feature status API v1
+
+A Win32 mod running in the game process can resolve the named export `RoNFixesQueryFeatureV1` from the already loaded DLL with `GetProcAddress`. Start with `GetModuleHandleW(L"RoNFixes.dll")` for standard installations. Supply the existing module handle if the launcher used a custom DLL name. Use the calling convention and return values in the [C header](../include/RoNFixes/feature_status.h). Pass the ASCII module ID from the [fix catalog](Fix_Catalog.md#english) and its byte length, excluding any terminator. The buffer must be readable for the supplied length and contain 1 to 63 lowercase ASCII letters, digits, or underscores. [Win32 C example](../examples/query_feature.c)
+
+| Status | Meaning |
+| --- | --- |
+| `RF_FEATURE_ACTIVE` | The feature was installed directly. |
+| `RF_FEATURE_ACTIVE_VIA_BUNDLE` | An installed bundle supplies the behavior. The status is the same when both switches are enabled. For example, `multiplayer_search_recovery` supplies the `multiplayer_search_failure` behavior. |
+| `RF_FEATURE_OFF` | The feature is disabled and no installed bundle supplies it. |
+| `RF_FEATURE_UNAVAILABLE` | The feature was requested but could not be installed in this runtime. |
+| `RF_FEATURE_UNKNOWN` | The ID is absent from this RoNFixes version. |
+| `RF_FEATURE_NOT_READY` | Successful bootstrap has yet to publish feature status. |
+| `RF_FEATURE_INVALID_ARGUMENT` | The ID pointer is null, the length is outside the supported range, or the bytes do not form a valid ID. |
+
+The snapshot describes the local process after bootstrap. It describes installed behavior that may apply only to specific game modes and gives no information about peer compatibility. Use the existing mod behavior if the DLL, export, or feature is unavailable. The v1 interface provides this query without adding game hooks.
+
+## Engine mod events
+
+The [optional observation feature](Mod_Observation.md) provides a versioned polling API for local game-context, mod-file and artifact events.
 
 ## Additional optional multiplayer proxy fixes
 
@@ -70,7 +92,7 @@ Die Bootstrap-Anforderung hat Magic, Version, Größe und begrenzte UTF-16-Pfade
 
 Die Produktions-DLL prüft vollständigen EXE-SHA-256, PE32-Maschine und RSDS-CodeView-GUID/Age. Nur die unter `src/game/ee2024/build.hpp` festgeschriebene Baseline ist zugelassen. Jeder Hook besitzt einen RVA und eine vollständige geprüfte Bytefolge; Adresse = geladene Modulbasis + RVA. Unbekannte Binärdateien erhalten keine Hooks.
 
-Ein `FixModule` hat Kennung, Beschreibung, getrennte Zulässigkeitsprüfung und Hookplan. Die [EXE-Fix-Registry](../src/core/module.cpp) verweist auf unabhängige Implementierungen. Die [Laufzeitintegration](../src/core/runtime.cpp) verbindet zusätzlich Fixes, die eine Bibliothek, einen gemeinsamen Hook oder einen langlebigen Adapter brauchen. Der [Fix-Katalog](Fix_Catalog.md) beschreibt diese Zuordnungen und die INI-Abhängigkeiten. Vor der ersten Änderung werden alle ausgewählten Modulverträge gemeinsam auf Byteabweichungen, Grenzen und Überschneidungen geprüft. Auch der vollständige geprüfte Bereich zählt zur Konflikterkennung, nicht bloß die tatsächlich überschriebene Sprunglänge. Zwei Module benötigen für gemeinsame Stellen einen bewusst entworfenen gemeinsamen Adapter.
+Der [Modulkatalog](../src/core/features.hpp) definiert stabile Kennungen, Standardwerte für fehlende INI-Einträge, Abhängigkeiten zwischen Schaltern und mitgelieferte Teilfunktionen. Ein `FixModule` liefert die Zulässigkeitsprüfung und den Hookplan eines eigenständigen EXE-Fixes. Die [EXE-Fix-Registry](../src/core/module.cpp) verweist auf unabhängige Implementierungen. Die [Laufzeitintegration](../src/core/runtime.cpp) verbindet zusätzlich Fixes, die eine Bibliothek, einen gemeinsamen Hook oder einen langlebigen Adapter brauchen. Der [Fix-Katalog](Fix_Catalog.md) beschreibt diese Zuordnungen und die INI-Abhängigkeiten. Vor der ersten Änderung werden alle ausgewählten Modulverträge gemeinsam auf Byteabweichungen, Grenzen und Überschneidungen geprüft. Auch der vollständige geprüfte Bereich zählt zur Konflikterkennung, nicht bloß die tatsächlich überschriebene Sprunglänge. Zwei Module benötigen für gemeinsame Stellen einen bewusst entworfenen gemeinsamen Adapter.
 
 Jeder Inline-Hook mit Originalaufruf braucht einen eigenen, zunächst leeren Empfänger für das Trampolin. Der Empfänger lebt mindestens bis zur Rücknahme. Mehrere Hooks dürfen denselben Ersatzcode benutzen, aber ihre Originale nicht in dieselbe Variable schreiben. Andernfalls würde das zuletzt veröffentlichte Trampolin auch von den früheren Hooks aufgerufen. `HookManager` lehnt den Plan vor der Aktivierung ab.
 
@@ -82,11 +104,29 @@ Die gewählte SafetyHook-Revision benutzt unter Windows zeitweilig gesperrte Spe
 
 1. Vanilla-Funktion einschließlich Zuständen, ABI, Lebensdauer, SEH-Aufräumen und Wiedereintritt auditieren. Kurzbeleg und Testgrenzen im jeweiligen Modul dokumentieren.
 2. Buildabhängige RVAs, vollständige erwartete Instruktionsbytes, Register/Stapel und Besitz an der Hook-Stelle dokumentieren. Behalte nur von einem Fix verwendete Verträge bei seiner Implementierung. Gemeinsame native Daten und Adapter gehören unter `game/ee2024`.
-3. Modul unter `fixes/<kennung>` implementieren. INI-Kennung und Default in `core/config.hpp` aufnehmen. Eigenständige EXE-Hooks über `core/module.cpp` registrieren und zusammengesetzte Hookpläne in `core/runtime.cpp` anbinden. `check` prüft die Zulässigkeit, `hooks` beschreibt den Plan, und `HookManager` installiert ihn.
+3. Modul unter `fixes/<kennung>` implementieren. Kennung, Standardwert für fehlende Einträge und gegebenenfalls Abhängigkeiten oder Teilfunktionen im Modulkatalog eintragen. Option im Fix-Katalog und im Profil ohne Hooks ergänzen. Eigenständige EXE-Hooks über `core/module.cpp` registrieren und zusammengesetzte Hookpläne in `core/runtime.cpp` anbinden. `check` prüft die Zulässigkeit, `hooks` beschreibt den Plan, und `HookManager` installiert ihn.
 4. Pro-Ladeversuch-Zustände gehören zum jeweiligen Fix, getrennt nach SetupWin-Instanz und verschachteltem Aufruf. Die Core-Laufzeit stellt keinen globalen Ersatz für unbekannte Vanilla-Verträge bereit.
 5. Reproduktion, korrigierten Ablauf, Wiederholung und Rücknahme prüfen. Bei gemeinsam genutzten Stellen die kombinierte Installation prüfen. Dokumentiere den reproduzierbaren Test und seine Grenzen im Modulordner oder in einem Leitfaden dieses Repositories.
 
+Als kleines Beispiel für einen eigenständigen EXE-Fix dient `farther_zoom`. Folge der Kennung vom Modulkatalog über die Registry in `core/module.cpp` bis zur Implementierung unter `fixes/farther_zoom`. Die Implementierung liefert ihre Zulässigkeitsprüfung und ihren Hookplan. Eine Funktion, die eine Hook-Stelle teilt, gehört in den vorhandenen Adapter für diese Stelle.
+
 Die Test-DLL `RoNFixesProbe.dll` ist ein separates Buildziel mit einem Marker-gesteuerten Testadapter. Diese Zulassung existiert nicht in `RoNFixes.dll`; sie kann keine Spielbaseline autorisieren.
+
+## Status-API v1
+
+Ein Win32-Mod im Spielprozess kann den Export `RoNFixesQueryFeatureV1` per `GetProcAddress` aus der bereits geladenen DLL beziehen. Bei einer Standardinstallation liefert `GetModuleHandleW(L"RoNFixes.dll")` das Handle. Bei abweichendem DLL-Namen das vorhandene Modulhandle übergeben. Aufrufkonvention und Statuswerte stehen im [C-Header](../include/RoNFixes/feature_status.h). Übergeben werden die ASCII-Kennung aus dem [Fix-Katalog](Fix_Catalog.md#deutsch) und ihre Bytezahl ohne Terminator. Der Puffer muss über diese Länge lesbar sein und 1 bis 63 ASCII-Kleinbuchstaben, Ziffern oder Unterstriche enthalten. [Win32-Beispiel in C](../examples/query_feature.c)
+
+| Status | Bedeutung |
+| --- | --- |
+| `RF_FEATURE_ACTIVE` | Die Funktion wurde direkt installiert. |
+| `RF_FEATURE_ACTIVE_VIA_BUNDLE` | Ein installiertes Gesamtmodul liefert die Funktion. Der Status gilt auch, wenn beide Schalter aktiv sind. Zum Beispiel liefert `multiplayer_search_recovery` das Verhalten von `multiplayer_search_failure`. |
+| `RF_FEATURE_OFF` | Die Funktion ist aus und wird von keinem installierten Gesamtmodul geliefert. |
+| `RF_FEATURE_UNAVAILABLE` | Die Funktion wurde angefordert, konnte in dieser Laufzeit aber nicht installiert werden. |
+| `RF_FEATURE_UNKNOWN` | Diese RoNFixes-Version kennt die Kennung nicht. |
+| `RF_FEATURE_NOT_READY` | Der Bootstrap hat den Status noch nicht veröffentlicht. |
+| `RF_FEATURE_INVALID_ARGUMENT` | Der Zeiger ist null, die Länge liegt außerhalb des gültigen Bereichs oder die Bytes bilden keine gültige Kennung. |
+
+Der Status gilt für den lokalen Prozess nach dem Bootstrap. Er zeigt installierte Funktionen an, deren Verhalten auf einzelne Spielmodi begrenzt sein kann. Bei fehlender DLL, fehlendem Export oder fehlender Funktion verwendet der Mod sein bisheriges Verhalten. Die Abfrage in v1 benötigt keine zusätzlichen Spiel-Hooks.
 
 ## Weitere optionale Multiplayer-Proxy-Fixes
 

@@ -37,8 +37,10 @@ target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_lobby_initialization/
 target_sources(ronfixes_core PRIVATE src/fixes/farther_zoom/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/local_mod_scripts/module.cpp src/fixes/local_mod_startup/module.cpp src/fixes/game_restart/module.cpp src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
 target_sources(ronfixes_core PRIVATE
-  src/fixes/additive_mods/module.cpp src/fixes/additive_mods/rules.cpp src/fixes/additive_mods/dialog.cpp)
-target_include_directories(ronfixes_core PUBLIC src)
+  src/fixes/additive_mods/module.cpp src/fixes/additive_mods/rules.cpp src/fixes/additive_mods/dialog.cpp
+  src/mods/package_set.cpp src/mods/session_snapshot.cpp src/mods/runtime_observation.cpp
+  src/fixes/mod_observation/module.cpp src/fixes/mod_observation/context.cpp src/fixes/mod_observation/artifact.cpp)
+target_include_directories(ronfixes_core PUBLIC src include)
 target_link_libraries(ronfixes_core PUBLIC safetyhook::safetyhook bcrypt ole32 oleaut32 comctl32)
 target_compile_definitions(ronfixes_core PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(ronfixes_core PUBLIC /W4 /permissive- /utf-8 /EHsc)
@@ -107,8 +109,12 @@ target_sources(RoNFixes PRIVATE
 target_link_libraries(RoNFixes PRIVATE ronfixes_core)
 add_executable(RoNFixesLauncher src/launcher/main.cpp)
 target_link_libraries(RoNFixesLauncher PRIVATE ronfixes_core)
+add_executable(RoNFixesMods src/mods/main.cpp)
+target_link_libraries(RoNFixesMods PRIVATE ronfixes_core)
 add_custom_command(TARGET RoNFixes POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/config/RoNFixes.ini" "$<TARGET_FILE_DIR:RoNFixes>/RoNFixes.ini")
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_SOURCE_DIR}/config/RoNFixes.ini" "${CMAKE_SOURCE_DIR}/config/AllesAus.ini"
+    "$<TARGET_FILE_DIR:RoNFixes>")
 
 include(CTest)
 set(RONFIXES_GAME_DIR "" CACHE PATH "Optional directory of the exact supported game build for binary-backed tests")
@@ -151,6 +157,16 @@ if(BUILD_TESTING)
   add_executable(RoNFixesAdditiveModsTests tests/additive_mods_tests.cpp)
   target_link_libraries(RoNFixesAdditiveModsTests PRIVATE ronfixes_core)
   add_test(NAME additive_mods COMMAND RoNFixesAdditiveModsTests)
+  add_executable(RoNFixesModPackagesTests tests/mod_packages_tests.cpp)
+  target_link_libraries(RoNFixesModPackagesTests PRIVATE ronfixes_core)
+  add_test(NAME mod_packages COMMAND RoNFixesModPackagesTests)
+  add_executable(RoNFixesModObservationTests tests/mod_observation_tests.cpp)
+  target_link_libraries(RoNFixesModObservationTests PRIVATE ronfixes_core)
+  add_test(NAME mod_observation COMMAND RoNFixesModObservationTests)
+  add_executable(RoNFixesModArtifactObservationTests
+    tests/mod_artifact_observation_tests.cpp src/fixes/mod_observation/artifact.cpp)
+  target_link_libraries(RoNFixesModArtifactObservationTests PRIVATE ronfixes_core)
+  add_test(NAME mod_artifact_observation COMMAND RoNFixesModArtifactObservationTests)
   if(RONFIXES_GAME_DIR)
     add_executable(RoNFixesLobbyHandleGeneratorTests tests/lobby_handle_generator_tests.cpp src/fixes/multiplayer_handle_uniqueness/module.cpp src/hooks/manager.cpp)
     target_link_libraries(RoNFixesLobbyHandleGeneratorTests PRIVATE ronfixes_core)
@@ -743,9 +759,12 @@ if(BUILD_TESTING)
   add_executable(RoNFixesTests tests/core_tests.cpp src/hooks/manager.cpp)
   target_compile_definitions(RoNFixesTests PRIVATE RONFIXES_TESTING=1)
   target_link_libraries(RoNFixesTests PRIVATE ronfixes_core shell32)
-  add_executable(RoNFixesFixture tests/fixture.cpp tests/fixture.def)
+  add_executable(RoNFixesFeatureStatusTests tests/feature_status_tests.cpp)
+  target_link_libraries(RoNFixesFeatureStatusTests PRIVATE ronfixes_core)
+  add_test(NAME feature_status_profiles COMMAND RoNFixesFeatureStatusTests "${CMAKE_CURRENT_SOURCE_DIR}/config")
+  add_executable(RoNFixesFixture tests/fixture.cpp tests/fixture.def examples/query_feature.c)
   target_link_options(RoNFixesFixture PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture.def")
-  target_link_libraries(RoNFixesFixture PRIVATE ronfixes_core)
+  target_include_directories(RoNFixesFixture PRIVATE include)
   add_library(RoNFixesProbe SHARED src/core/runtime.cpp src/core/exports.def)
   target_compile_definitions(RoNFixesProbe PRIVATE RONFIXES_TEST_HOST=1)
   target_link_libraries(RoNFixesProbe PRIVATE ronfixes_core)
@@ -760,7 +779,18 @@ if(BUILD_TESTING)
     --game "$<TARGET_FILE:RoNFixesFixture>" --dll "$<TARGET_FILE:RoNFixesProbe>"
     --config "${CMAKE_SOURCE_DIR}/tests/fixture.ini" --log "${CMAKE_BINARY_DIR}/launcher-test.log"
     -- "space argument" "quote\"argument" "trailing\\")
-  set_tests_properties(core launcher_bootstrap PROPERTIES TIMEOUT 40)
+  add_test(NAME feature_status_before_bootstrap
+    COMMAND RoNFixesFixture --api-before-bootstrap "$<TARGET_FILE:RoNFixesProbe>")
+  add_test(NAME launcher_all_features_off COMMAND RoNFixesLauncher
+    --game "$<TARGET_FILE:RoNFixesFixture>" --dll "$<TARGET_FILE:RoNFixesProbe>"
+    --config "${CMAKE_CURRENT_SOURCE_DIR}/config/AllesAus.ini" --log "${CMAKE_BINARY_DIR}/launcher-all-off.log"
+    -- "space argument" "quote\"argument" "trailing\\" "--all-off")
+  add_test(NAME feature_status_via_bundle COMMAND RoNFixesLauncher
+    --game "$<TARGET_FILE:RoNFixesFixture>" --dll "$<TARGET_FILE:RoNFixesProbe>"
+    --config "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture_bundle.ini" --log "${CMAKE_BINARY_DIR}/launcher-bundle.log"
+    -- "space argument" "quote\"argument" "trailing\\" "--search-bundle")
+  set_tests_properties(core launcher_bootstrap feature_status_profiles feature_status_before_bootstrap
+    launcher_all_features_off feature_status_via_bundle PROPERTIES TIMEOUT 40)
   set(RONFIXES_PYTHON "" CACHE FILEPATH "Optional Python interpreter for integration and wrapper tests")
   if(RONFIXES_PYTHON)
     add_test(NAME bootstrap_contracts COMMAND "${RONFIXES_PYTHON}" -P "${CMAKE_SOURCE_DIR}/tests/bootstrap_test.py" --bin "$<TARGET_FILE_DIR:RoNFixesFixture>")
@@ -768,8 +798,11 @@ if(BUILD_TESTING)
     set_tests_properties(bootstrap_contracts PROPERTIES TIMEOUT 180)
   endif()
 endif()
-install(TARGETS RoNFixes RoNFixesLauncher RUNTIME DESTINATION .)
-install(FILES config/RoNFixes.ini DESTINATION .)
+install(TARGETS RoNFixes RoNFixesLauncher RoNFixesMods RUNTIME DESTINATION .)
+install(DIRECTORY examples/mod-packages/ DESTINATION examples/mod-packages)
+install(FILES config/RoNFixes.ini config/AllesAus.ini DESTINATION .)
+install(FILES include/RoNFixes/feature_status.h include/RoNFixes/mod_events.h DESTINATION include/RoNFixes)
+install(FILES examples/query_feature.c DESTINATION examples)
 install(FILES README.md LICENSE DESTINATION .)
 install(DIRECTORY docs/ DESTINATION docs)
 install(FILES third_party/Versions.md DESTINATION third_party)

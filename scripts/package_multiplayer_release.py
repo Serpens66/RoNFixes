@@ -150,7 +150,19 @@ def release_files(install, config, version, historical=None):
             "RoNFixes.dll": (install / "RoNFixes.dll").read_bytes(),
             "RoNFixesLauncher.exe": (install / "RoNFixesLauncher.exe").read_bytes(),
             "Validation.ini": config.read_bytes(),
+            "AllesAus.ini": (install / "AllesAus.ini").read_bytes(),
+            "RoNFixesMods.exe": (install / "RoNFixesMods.exe").read_bytes(),
+            "docs/Mod_Packages.md": (install / "docs" / "Mod_Packages.md").read_bytes(),
+            "docs/Mod_Observation.md": (install / "docs" / "Mod_Observation.md").read_bytes(),
+            "docs/Additive_Mods.md": (install / "docs" / "Additive_Mods.md").read_bytes(),
+            "include/RoNFixes/mod_events.h": (install / "include" / "RoNFixes" / "mod_events.h").read_bytes(),
+            "include/RoNFixes/feature_status.h": (install / "include" / "RoNFixes" / "feature_status.h").read_bytes(),
+            "examples/query_feature.c": (install / "examples" / "query_feature.c").read_bytes(),
         }
+        examples = install / "examples" / "mod-packages"
+        payload.update({path.relative_to(install).as_posix(): path.read_bytes()
+                        for path in examples.rglob("*") if path.is_file()})
+        check_debug_paths("RoNFixesMods.exe", payload["RoNFixesMods.exe"])
         instructions = (ROOT / "docs" / "Portable_Release.md").read_bytes()
     else:
         payload = approved_payload(historical)

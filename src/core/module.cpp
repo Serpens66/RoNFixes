@@ -29,6 +29,10 @@ namespace local_mod_startup {
 ModuleCheck check(const BuildIdentity& identity);
 std::vector<HookRequest> hooks(const BuildIdentity& identity);
 }
+namespace mod_observation {
+ModuleCheck check(const BuildIdentity& identity);
+std::vector<HookRequest> hooks(const BuildIdentity& identity);
+}
 namespace additive_mods {
 ModuleCheck check(const BuildIdentity& identity);
 std::vector<HookRequest> hooks(const BuildIdentity& identity);
@@ -60,6 +64,8 @@ std::span<const FixModule> registered_modules() {
                   local_mod_startup::check, local_mod_startup::hooks},
         FixModule{"local_mod_scripts", "Preserve the selected local package in Solo script paths",
                   local_mod_scripts::check, local_mod_scripts::hooks},
+        FixModule{"mod_observation", "Observe game contexts, confirmed mod files and save/replay activity",
+                  mod_observation::check, mod_observation::hooks},
         FixModule{"additive_mods", "Merge rule fragments and show Workshop mod details for Solo",
                   additive_mods::check, additive_mods::hooks},
         FixModule{"bark_trireme_damage", "Preserve the Bark and Trireme age during startup asset reload",

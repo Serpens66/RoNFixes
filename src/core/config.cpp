@@ -1,4 +1,4 @@
-#include "config.hpp"
+#include "features.hpp"
 #include "platform.hpp"
 #include <set>
 #include <stdexcept>
@@ -8,8 +8,12 @@ static std::string_view trim(std::string_view text) {
     if (first == text.npos) return {};
     return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 }
+Config::Config() {
+    for (const auto& feature : features)
+        fixes.emplace(feature.id, feature.enabled_by_default);
+}
 bool Config::enabled(std::string_view id) const {
-    auto it = fixes.find(std::string(id)); return it != fixes.end() && it->second;
+    auto it = fixes.find(id); return it != fixes.end() && it->second;
 }
 Config parse_config(std::string_view text) {
     Config result; std::string section; std::set<std::string> assigned;
@@ -30,21 +34,12 @@ Config parse_config(std::string_view text) {
         if (value != "true" && value != "false") throw std::runtime_error("Expected true or false for " + key);
         result.fixes[key] = value == "true";
     }
-    // Discarding old values must not let a suspended replay consume a successor.
-    if(result.enabled("multiplayer_cache_session_reset")&&!result.enabled("multiplayer_cache_replay"))
-        throw std::runtime_error("multiplayer_cache_session_reset requires multiplayer_cache_replay");
-    if(result.enabled("multiplayer_connection_deadline")&&!result.enabled("multiplayer_start_attempt"))
-        throw std::runtime_error("multiplayer_connection_deadline requires multiplayer_start_attempt");
-    if(result.enabled("multiplayer_lock_order")&&!result.enabled("multiplayer_start_attempt"))
-        throw std::runtime_error("multiplayer_lock_order requires multiplayer_start_attempt");
-    if(result.enabled("multiplayer_event_batch")&&!result.enabled("multiplayer_callback_lifetime"))
-        throw std::runtime_error("multiplayer_event_batch requires multiplayer_callback_lifetime");
-    // Search callbacks can throw during error reporting; both ownership scopes must remain active.
-    if(result.enabled("multiplayer_search_recovery")&&!result.enabled("multiplayer_event_batch"))
-        throw std::runtime_error("multiplayer_search_recovery requires multiplayer_event_batch");
-    if(result.enabled("multiplayer_text_transport"))
-        for(auto dependency:{"multiplayer_lobby_admission","multiplayer_update_completion","multiplayer_lifecycle","multiplayer_callback_lifetime","multiplayer_event_batch","multiplayer_search_recovery","multiplayer_rejected_create","multiplayer_rejected_update"})
-            if(!result.enabled(dependency))throw std::runtime_error(std::string("multiplayer_text_transport requires ")+dependency);
+    for (const auto& feature : features) {
+        if (!result.enabled(feature.id)) continue;
+        for (auto required : feature.requires_features)
+            if (!required.empty() && !result.enabled(required))
+                throw std::runtime_error(std::string(feature.id) + " requires " + std::string(required));
+    }
     return result;
 }
 Config load_config(const std::filesystem::path& path) {

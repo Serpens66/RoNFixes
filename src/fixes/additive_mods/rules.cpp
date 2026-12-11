@@ -4,11 +4,14 @@
 #include <MsXml6.h>
 #include <algorithm>
 #include <climits>
+#include <charconv>
+#include <initializer_list>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <set>
+#include <ranges>
 
 namespace rf::additive_mods {
 namespace {
@@ -320,17 +323,168 @@ std::wstring to_wide(std::string_view utf8) {
     return result;
 }
 
+bool valid_mod_id(std::string_view id) noexcept {
+    const auto letter = [](char c) { return c >= 'a' && c <= 'z'; };
+    if (id.empty() || !letter(id.front()) || id.back() == '.') return false;
+    bool dot = false;
+    for (char c : id) {
+        if (c == '.' && dot) return false;
+        if (!letter(c) && !(c >= '0' && c <= '9') && c != '.' && c != '_' && c != '-') return false;
+        dot = c == '.';
+    }
+    return true;
+}
+
+namespace {
+bool numeric(std::string_view text) {
+    return !text.empty() && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
+}
+
+bool valid_numeric(std::string_view text) {
+    return numeric(text) && (text.size() == 1 || text.front() != '0');
+}
+
+std::vector<std::string> version_parts(std::string_view text) {
+    std::vector<std::string> result;
+    for (auto part : std::views::split(text, '.')) result.emplace_back(part.begin(), part.end());
+    return result;
+}
+
+bool version_identifier(std::string_view text) {
+    return !text.empty() && std::ranges::all_of(text, [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+    });
+}
+
+std::strong_ordering compare_number(std::string_view first, std::string_view second) noexcept {
+    if (auto order = first.size() <=> second.size(); order != 0) return order;
+    return first <=> second;
+}
+
+void check_attributes(IXMLDOMElement& element, std::initializer_list<std::wstring_view> allowed) {
+    for (const auto& [key, value] : attributes(element))
+        require(std::ranges::find(allowed, key) != allowed.end(), "Unknown manifest attribute " + rf::utf8(key));
+}
+
+void check_empty(IXMLDOMElement& element) {
+    require(elements(element, true).empty(), "Unexpected child in " + rf::utf8(node_name(element)));
+}
+
+std::string checked_id(std::wstring_view value) {
+    auto id = rf::utf8(value);
+    require(valid_mod_id(id), "Invalid package or context ID: " + id);
+    return id;
+}
+}
+
+ModVersion parse_mod_version(std::string_view text) {
+    auto release = text.substr(0, text.find('+'));
+    if (release.size() != text.size()) {
+        auto parts = version_parts(text.substr(release.size() + 1));
+        require(!parts.empty() && std::ranges::all_of(parts, version_identifier),
+                "Invalid SemVer build metadata: " + std::string(text));
+    }
+    const auto dash = release.find('-');
+    ModVersion result;
+    result.text_ = text;
+    result.core_ = version_parts(release.substr(0, dash));
+    require(result.core_.size() == 3 && std::ranges::all_of(result.core_, valid_numeric),
+            "Expected semantic version MAJOR.MINOR.PATCH: " + std::string(text));
+    if (dash != std::string_view::npos) {
+        result.prerelease_ = version_parts(release.substr(dash + 1));
+        require(!result.prerelease_.empty() && std::ranges::all_of(result.prerelease_, [](const auto& part) {
+            return version_identifier(part) && (!numeric(part) || valid_numeric(part));
+        }), "Invalid SemVer prerelease: " + std::string(text));
+    }
+    return result;
+}
+
+std::strong_ordering ModVersion::operator<=>(const ModVersion& other) const noexcept {
+    for (std::size_t n = 0; n < std::min(core_.size(), other.core_.size()); ++n)
+        if (auto order = compare_number(core_[n], other.core_[n]); order != 0) return order;
+    if (auto order = core_.size() <=> other.core_.size(); order != 0) return order;
+    if (prerelease_.empty() != other.prerelease_.empty()) return prerelease_.empty() <=> other.prerelease_.empty();
+    for (std::size_t n = 0; n < std::min(prerelease_.size(), other.prerelease_.size()); ++n) {
+        const auto& a = prerelease_[n];
+        const auto& b = other.prerelease_[n];
+        const bool a_number = numeric(a), b_number = numeric(b);
+        if (a_number != b_number) return b_number <=> a_number;
+        if (auto order = a_number ? compare_number(a, b) : a <=> b; order != 0) return order;
+    }
+    return prerelease_.size() <=> other.prerelease_.size();
+}
+
 ModMetadata load_mod_metadata(const path& file) {
     const Apartment apartment;
     auto doc = read_xml(file);
     auto root = root_of(*doc);
-    require(node_name(*root) == L"ROOT" && attribute(*root, L"format") == L"1",
+    require(node_name(*root) == L"ROOT" && attribute(*root, L"format") == L"2",
             "Unsupported RoNFixes manifest format in " + location(file));
+    check_attributes(*root, {L"format"});
+    for (auto& child : elements(*root, true)) {
+        const auto name = node_name(*child);
+        require(name == L"INFO" || name == L"DESCRIPTION" || name == L"AFFECTS" || name == L"DEPENDENCIES",
+                "Unknown RoNFixes manifest section " + rf::utf8(name));
+    }
     auto info = named_child(*root, L"INFO", true);
-    ModMetadata result{attribute(*info, L"name"), attribute(*info, L"version"),
-                       attribute(*info, L"description"), {}};
-    require(has_text(result.name) && has_text(result.version) && has_text(result.summary),
-            "RoNFixes manifest needs name, version and description in " + location(file));
+    check_attributes(*info, {L"id", L"name", L"version", L"description", L"networkMode", L"author", L"workshopId", L"website"});
+    check_empty(*info);
+
+    ModMetadata result;
+    result.id = checked_id(attribute(*info, L"id"));
+    result.name = attribute(*info, L"name");
+    result.version = attribute(*info, L"version");
+    result.summary = attribute(*info, L"description");
+    result.author = attribute(*info, L"author");
+    result.workshop_id = rf::utf8(attribute(*info, L"workshopId"));
+    result.website = attribute(*info, L"website");
+    if (!result.workshop_id.empty()) {
+        std::uint64_t id{};
+        const auto* begin = result.workshop_id.data();
+        const auto* end = begin + result.workshop_id.size();
+        const auto parsed = std::from_chars(begin, end, id);
+        require(parsed.ec == std::errc{} && parsed.ptr == end && id != 0 && result.workshop_id.front() != '0',
+                "Invalid Steam Workshop item ID in " + location(file));
+    }
+    require(has_text(result.name) && has_text(result.summary),
+            "RoNFixes manifest needs name and description in " + location(file));
+    static_cast<void>(parse_mod_version(rf::utf8(result.version)));
+    const auto network_mode = attribute(*info, L"networkMode");
+    require(network_mode == L"0" || network_mode == L"1", "networkMode must be explicitly 0 or 1 in " + location(file));
+    result.network_mode = network_mode == L"0" ? NetworkMode::clientside : NetworkMode::networked;
+
+    if (const auto affects = named_child(*root, L"AFFECTS", false)) {
+        check_attributes(*affects, {});
+        std::set<std::string> seen;
+        for (auto& context : elements(*affects, true)) {
+            require(node_name(*context) == L"CONTEXT", "Expected CONTEXT under AFFECTS");
+            check_attributes(*context, {L"id"});
+            check_empty(*context);
+            auto id = checked_id(attribute(*context, L"id"));
+            require(seen.insert(id).second, "Duplicate affected context " + id);
+            result.affects.push_back(std::move(id));
+        }
+    }
+
+    if (const auto dependencies = named_child(*root, L"DEPENDENCIES", false)) {
+        check_attributes(*dependencies, {});
+        std::set<std::string> seen;
+        for (auto& dependency : elements(*dependencies, true)) {
+            require(node_name(*dependency) == L"MOD", "Expected MOD under DEPENDENCIES");
+            check_attributes(*dependency, {L"id", L"minimumVersion", L"maximumVersion"});
+            check_empty(*dependency);
+            ModDependency item;
+            item.id = checked_id(attribute(*dependency, L"id"));
+            require(item.id != result.id && seen.insert(item.id).second, "Self or duplicate dependency " + item.id);
+            for (const auto& [key, value] : attributes(*dependency)) {
+                if (key == L"minimumVersion") item.minimum = parse_mod_version(rf::utf8(value));
+                if (key == L"maximumVersion") item.maximum = parse_mod_version(rf::utf8(value));
+            }
+            require(!item.minimum || !item.maximum || *item.minimum <= *item.maximum,
+                    "Inverted version range for dependency " + item.id);
+            result.dependencies.push_back(std::move(item));
+        }
+    }
     try {
         if (auto body = named_child(*root, L"DESCRIPTION", false)) describe(*body, result.description, {});
     } catch (const ContentError&) {
@@ -420,17 +574,17 @@ RuleMerge merge_rules(const path& base_path, std::span<const RulePatch> patches,
     return result;
 }
 
-void write_rules_cache(const path& file, std::string_view xml) {
+void write_immutable_content(const path& file, std::string_view xml) {
     std::filesystem::create_directories(file.parent_path());
     if (matches_content(file, xml)) return;
-    const path temporary = file.parent_path() / (L".rules-" + unique_suffix() + L".tmp");
+    const path temporary = file.parent_path() / (L".ronfixes-" + unique_suffix() + L".tmp");
     struct Cleanup {
         const path& file;
         ~Cleanup() { DeleteFileW(file.c_str()); }
     } cleanup{temporary};
     write_new_file(temporary, xml);
     if (MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_WRITE_THROUGH)) return;
-    require(matches_content(file, xml), "Could not publish immutable rules cache " + location(file));
+    require(matches_content(file, xml), "Could not publish immutable file " + location(file));
 }
 
 path combination_path(const path& mods_root, std::wstring_view name) {

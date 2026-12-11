@@ -136,16 +136,38 @@ void initialize_details(HWND window, const DetailsState& details_state) {
     auto body = control(window, detail_body, details_state.use_rich_edit ? MSFTEDIT_CLASS : L"EDIT", L"",
                         WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL,
                         WS_EX_CLIENTEDGE);
-    if (mod.description.empty()) {
-        SetWindowTextW(body, with_crlf(mod.summary).c_str());
-    } else if (details_state.use_rich_edit) {
+    std::wstring facts = message(L"Paket-ID: ", L"Package ID: ");
+    facts += to_wide(mod.id);
+    facts += L"\n";
+    facts += mod.network_mode == NetworkMode::clientside
+        ? message(L"Netzwerkmodus: Nur lokal", L"Network mode: Client-side")
+        : message(L"Netzwerkmodus: Alle Teilnehmer", L"Network mode: All participants");
+    if (!mod.author.empty()) {
+        facts += message(L"\nAutor: ", L"\nAuthor: ");
+        facts += mod.author;
+    }
+    if (!mod.affects.empty()) {
+        facts += message(L"\nBetrifft:", L"\nAffects:");
+        for (const auto& context : mod.affects) facts += L" " + to_wide(context);
+    }
+    if (!mod.dependencies.empty()) {
+        facts += message(L"\nBenötigt:", L"\nRequires:");
+        for (const auto& requirement : mod.dependencies) {
+            facts += L" " + to_wide(requirement.id);
+            if (requirement.minimum) facts += L" >= " + to_wide(requirement.minimum->text());
+            if (requirement.maximum) facts += L" <= " + to_wide(requirement.maximum->text());
+        }
+    }
+    facts += L"\n\n";
+
+    if (details_state.use_rich_edit) {
         SendMessageW(body, EM_EXLIMITTEXT, 0, 1024 * 1024);
+        add_rich_run(body, {facts});
         for (const auto& run : mod.description) add_rich_run(body, run);
     } else {
-        std::wstring text;
-        for (const auto& run : mod.description) text += run.text;
+        for (const auto& run : mod.description) facts += run.text;
         SendMessageW(body, EM_LIMITTEXT, 1024 * 1024, 0);
-        SetWindowTextW(body, with_crlf(text).c_str());
+        SetWindowTextW(body, with_crlf(facts).c_str());
     }
     SendMessageW(body, EM_SETSEL, 0, 0);
     SendMessageW(body, EM_SCROLLCARET, 0, 0);

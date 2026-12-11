@@ -344,7 +344,7 @@ int wmain(int argc,wchar_t** argv) {
      if(failure==0){
       auto conflicting=full;conflicting.insert(conflicting.end(),event_batches.begin(),event_batches.end());
       rf::HookManager isolated(image,identity.image_size);bool overlap=false;
-      try{isolated.validate(conflicting);}catch(const std::exception& e){overlap=std::string(e.what())=="Overlapping requested hook contracts";}
+      try{isolated.validate(conflicting);}catch(const std::exception& e){overlap=std::string_view(e.what()).starts_with("Overlapping requested hook contracts:");}
       require(overlap,"known update_pump/event_batch_scope conflict was not rejected");
      }
      compose_update(full);

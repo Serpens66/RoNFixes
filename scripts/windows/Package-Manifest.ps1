@@ -10,7 +10,8 @@ if (!(Test-Path -LiteralPath (Join-Path $packageDirectory 'RoNFixes.dll') -PathT
     throw 'Not a RoNFixes package.'
 }
 $publicFiles = @(
-    'RoNFixes.dll', 'RoNFixesLauncher.exe', 'RoNFixes.ini', 'MultiplayerDiagnostics.ini',
+    'RoNFixes.dll', 'RoNFixesLauncher.exe', 'RoNFixesMods.exe', 'RoNFixes.ini', 'AllesAus.ini', 'MultiplayerDiagnostics.ini',
+    'include/RoNFixes/feature_status.h', 'include/RoNFixes/mod_events.h', 'examples/query_feature.c',
     'Validation.ini', 'README.md', 'LICENSE', 'LICENSE.md', 'Start-Diagnostics.cmd',
     'Start-MultiplayerDiagnostics.ps1', 'Start-MultiplayerValidation.ps1', 'Start-Test.cmd', 'TESTABLAUF.txt',
     'scripts/proton/start.py', 'scripts/windows/Start-RoNFixes.ps1',
@@ -18,7 +19,7 @@ $publicFiles = @(
 )
 $rows = @(foreach ($file in (Get-ChildItem -LiteralPath $packageDirectory -Recurse -File | Sort-Object FullName)) {
     $relative = $file.FullName.Substring($packageDirectory.TrimEnd('\').Length + 1).Replace('\', '/')
-    if ($relative -in $publicFiles -or $relative -match '^(docs/[^/]+\.md|licenses/(SafetyHook|Zydis|Zycore)-LICENSE)$') {
+    if ($relative -in $publicFiles -or $relative -match '^(examples/mod-packages/.*|docs/[^/]+\.md|licenses/(SafetyHook|Zydis|Zycore)-LICENSE)$') {
         [ordered]@{
             path = $relative
             bytes = $file.Length

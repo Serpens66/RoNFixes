@@ -8,8 +8,8 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 ## Select and port a fix
 
-1. Find the setting and source directory below. The [shipped INI](../config/RoNFixes.ini) and the [parser defaults](../src/core/config.hpp) are separate profiles. With no setting present, `setupwin_save_load`, `multiplayer_tick_wrap`, and `farther_zoom` default to enabled. The shipped INI also enables `local_mod_startup` and `local_mod_scripts`. Other options are disabled, including options absent from the sample INI.
-2. Run a local test using the [normal launcher command](../README.md#start-on-windows) and your own `--config`. When isolating one configurable fix, set each of the three parser defaults to `false` unless it is the subject of the test. The launcher restart adapter loads independently of those settings. For network fixes, check the dependencies and combined hook sites below.
+1. Find the setting and source directory below. The [shipped INI](../config/RoNFixes.ini) enables `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom`, `local_mod_startup`, and `local_mod_scripts`, plus the launcher restart adapter. When a setting is omitted, the [feature catalog](../src/core/features.hpp) defaults `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom`, and `game_restart` to enabled. Other omitted settings default to off.
+2. Start with a copy of [AllesAus.ini](../config/AllesAus.ini) to test an individual fix. Enable the fix and its required settings in that copy, then pass the file with `--config` to the [launcher](../README.md#start-on-windows). For network fixes, check the shared hook sites below.
 3. Before porting a fix, read its contract and hooking requirements together. The contract covers module path, hash, PE32, CodeView GUID and age, RVA and complete instruction bytes, registers and stack, ownership, lifetime, and cleanup paths. Audit the contract against the original binary for each target build. The [extension contract](Architecture.md#english) describes shared installation and rollback.
 4. Record the game build, settings, and execution path with test results. CTest and isolated tests against a local binary image verify their specific cases. The [runtime reports](#in-game-evidence) document the game flows observed separately.
 
@@ -17,6 +17,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 | Setting or component | Source directory | Behavior and evidence |
 | --- | --- | --- |
+| `mod_observation` | [mod_observation](../src/fixes/mod_observation/) | Optional local observation of game dispatch, verified native file operations, saves and replays. [Event contract](Mod_Observation.md) |
 | `setupwin_save_load` | [setupwin_save_load](../src/fixes/setupwin_save_load/) | Defers the mod switch until after participant validation when loading a multiplayer save. Three instrumented rejection paths across two processes. [Contract](SetupWin_Fix_Contract.md#english) |
 | `farther_zoom` | [farther_zoom](../src/fixes/farther_zoom/) | Enables the farther camera step. Covered by `farther_zoom_native` and a local game test. [Camera zoom](Game_Build_And_Local_Mods.md#camera-zoom) |
 | `local_mod_startup` | [local_mod_startup](../src/fixes/local_mod_startup/) | Reads the saved state of local packages before the first menu assets load. [Startup contract](Game_Build_And_Local_Mods.md#mod-status-at-startup) |
@@ -24,7 +25,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | `local_mod_scripts` | [local_mod_scripts](../src/fixes/local_mod_scripts/) | Supplies the exact local path for the selected standalone solo BHS script. [BHS contract](Game_Build_And_Local_Mods.md#separate-solo-script-selection) |
 | `bark_trireme_damage` | [bark_trireme_damage](../src/fixes/bark_trireme_damage/) | Preserves the age of both vanilla ships in the damage matrix during the early reload. [Game test and matrix](../src/fixes/bark_trireme_damage/README.md#verification) |
 | `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Restores the `balance.xml` keys for class multipliers. [Game test and matrix](../src/fixes/object_mask_damage/README.md#verification) |
-| Launcher restart adapter | [game_restart](../src/fixes/game_restart/) | Uses launcher-provided shared memory for “Reload Assets”. The launcher starts the successor through the same bootstrap after native cleanup. The exit code alone is insufficient to trigger a restart. [Restart contract](Game_Build_And_Local_Mods.md#reload-assets-and-the-successor-process) |
+| `game_restart` | [game_restart](../src/fixes/game_restart/) | Uses launcher-provided shared memory for “Reload Assets”. The launcher starts the successor through the same bootstrap after native cleanup. With the setting off, the game handles the restart itself and the successor runs without RoNFixes. The exit code alone is insufficient to trigger a managed restart. [Restart contract](Game_Build_And_Local_Mods.md#reload-assets-and-the-successor-process) |
 
 ## Multiplayer contracts for porting
 
@@ -103,7 +104,7 @@ The table omits the shared `multiplayer_` prefix from setting names. [INI valida
 
 - `connection_deadline` includes the Ready slot check. `search_recovery` also handles the failure exit provided by `search_failure`. `text_transport` owns the create entry point along with the shared receive hooks for array cleanup and moving maps into the cache.
 - `event_batch` and `update_completion` share an update entry point. `lobby_admission` composes its return hook with other join fixes. `multiplayer_diagnostics` and `multiplayer_create_error` can share a branch that handles create results. Preserve the call order and ownership transfers from `runtime.cpp` when porting one of these bundles.
-- The callback and codec directories also contain helpers and native test candidates. Runtime use requires either a registered INI setting as documented here or, for restarts, the launcher. Check registration before relying on a given source file at runtime.
+- The callback and codec directories also contain helpers and native test candidates. Check whether a feature is registered before relying on a source file at runtime. The [status API](Architecture.md#feature-status-api-v1) reports the installed feature, including behavior supplied by a bundle.
 
 ## In-game evidence
 
@@ -121,8 +122,8 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 
 ## Einen Fix auswählen und übernehmen
 
-1. Den Schalter und den Quellordner unten suchen. Die [ausgelieferte INI](../config/RoNFixes.ini) und die [Parser-Defaults](../src/core/config.hpp) sind zwei verschiedene Profile. Ohne Eintrag gelten `setupwin_save_load`, `multiplayer_tick_wrap` und `farther_zoom` als eingeschaltet. Die ausgelieferte INI schaltet zusätzlich `local_mod_startup` und `local_mod_scripts` ein. Die übrigen Optionen sind aus, auch wenn sie in der Beispiel-INI fehlen.
-2. Einen lokalen Test über den [normalen Launcher-Aufruf](../README.md#windows-starten) mit einer eigenen `--config` ausführen. Für einen einzelnen konfigurierbaren Fix die drei Parser-Defaults explizit auf `false` setzen, soweit sie nicht selbst der Testgegenstand sind. Der Launcher-Neustartadapter wird unabhängig davon installiert. Bei Netzwerkfixes die unten genannten Abhängigkeiten und zusammengesetzten Hook-Stellen mitprüfen.
+1. Den Schalter und den Quellordner unten suchen. Die [ausgelieferte INI](../config/RoNFixes.ini) aktiviert `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom`, `local_mod_startup` und `local_mod_scripts` sowie den Neustartadapter. Bei fehlenden Einträgen aktiviert der [Modulkatalog](../src/core/features.hpp) `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom` und `game_restart`. Alle anderen fehlenden Optionen gelten als aus.
+2. Für einen einzelnen Fix eine Kopie von [AllesAus.ini](../config/AllesAus.ini) verwenden. Darin den Fix und seine Voraussetzungen aktivieren und die Datei mit `--config` an den [Launcher](../README.md#windows-starten) übergeben. Bei Netzwerkfixes zusätzlich die unten genannten gemeinsamen Hook-Stellen prüfen.
 3. Für eine Portierung den zugehörigen Vertrag und die Hook-Anforderungen aus dem Quellordner zusammen lesen. Modulpfad, Hash, PE32, CodeView-GUID und Age, RVA und vollständige Instruktionsbytes, Register/Stapel, Objektbesitz, Lebensdauer und Aufräumzweige gehören zum Vertrag. Für einen anderen Build den Vertrag erneut am Original prüfen. Der [Erweiterungsvertrag](Architecture.md) beschreibt die gemeinsame Installation und Rücknahme.
 4. Ergebnisse mit Spielbuild, Schaltern und Aufrufpfad protokollieren. Ein CTest oder ein isolierter Test auf einem lokalen Binärabbild belegt seinen jeweiligen Fall. Die [Laufzeitberichte](#laufzeitnachweise) nennen die separat beobachteten Spielabläufe.
 
@@ -137,7 +138,7 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 | `local_mod_scripts` | [local_mod_scripts](../src/fixes/local_mod_scripts/) | Übergibt den tatsächlich gewählten lokalen Pfad an die separate Solo-BHS-Auswahl. [BHS-Vertrag](Game_Build_And_Local_Mods.md#separates-solo-skript) |
 | `bark_trireme_damage` | [bark_trireme_damage](../src/fixes/bark_trireme_damage/) | Behält beim frühen Nachladen das Alter der beiden Vanilla-Schiffe für die Matrixberechnung bei. [Spieltest und Matrix](../src/fixes/bark_trireme_damage/README.md#nachweis) |
 | `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Stellt die Schlüssel für Klassenmultiplikatoren aus `balance.xml` wieder her. [Spieltest und Matrix](../src/fixes/object_mask_damage/README.md#nachweis) |
-| Launcher-Neustartadapter | [game_restart](../src/fixes/game_restart/) | Verwendet die vom Launcher bereitgestellte gemeinsame Speicherzuordnung für „Reload Assets“. Der Launcher startet das Nachfolgespiel erst nach der nativen Bereinigung wieder unter demselben Bootstrap. Der Exitcode allein ist kein Neustartsignal. [Neustartvertrag](Game_Build_And_Local_Mods.md#reload-assets-und-nachfolgeprozess) |
+| `game_restart` | [game_restart](../src/fixes/game_restart/) | Verwendet die vom Launcher bereitgestellte gemeinsame Speicherzuordnung für „Reload Assets“. Der Launcher startet das Nachfolgespiel erst nach der nativen Bereinigung wieder unter demselben Bootstrap. Ist der Schalter aus, übernimmt das Spiel den Neustart selbst und der Folgeprozess läuft ohne RoNFixes. Der Exitcode allein signalisiert keinen verwalteten Neustart. [Neustartvertrag](Game_Build_And_Local_Mods.md#reload-assets-und-nachfolgeprozess) |
 
 ## Multiplayer-Verträge für die Übernahme
 
@@ -216,7 +217,7 @@ In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplaye
 
 - `connection_deadline` enthält die Ready-Slot-Prüfung. `search_recovery` besitzt den Fehlerausstieg aus `search_failure` mit. `text_transport` besitzt auch den Create-Einstieg und die gemeinsamen Empfangsstellen für Array-Bereinigung und Cache-Verschiebung.
 - `event_batch` und `update_completion` teilen sich einen Update-Einstieg. `lobby_admission` setzt seinen Rückkehrhook mit anderen Join-Korrekturen zusammen. `multiplayer_diagnostics` und `multiplayer_create_error` können denselben Create-Ergebniszweig gemeinsam verwenden. Bei Übernahme eines solchen Bündels müssen Aufrufreihenfolge und Besitzübergänge aus `runtime.cpp` erhalten bleiben.
-- Die Callback- und Codec-Ordner enthalten zusätzlich Hilfsfunktionen und native Testkandidaten. Der hier dokumentierte Aktivierungsweg ist die registrierte INI-Option bzw. beim Neustart der Launcher. Das Vorhandensein einer Quelldatei allein belegt ihre Laufzeitaktivierung.
+- Die Callback- und Codec-Ordner enthalten zusätzlich Hilfsfunktionen und native Testkandidaten. Vor der Nutzung im Spiel prüfen, ob die jeweilige Funktion registriert ist. Die [Status-API](Architecture.md#status-api-v1) meldet installierte Funktionen einschließlich der Teilfunktionen aktiver Gesamtmodule.
 
 ## Laufzeitnachweise
 
