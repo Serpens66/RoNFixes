@@ -36,7 +36,15 @@ The device comes from graphics global RVA `fb3a0`, system offset `478`. Allocato
 
 The default CTest cases `terrain_vertex_growth` and `terrain_vertex_growth_adapters` use a simulated device and synthetic terrain records. They exercise success, CPU and Direct3D failures, partial-resource cleanup, partial terrain progress, repeat failures, delayed retry, final cleanup, empty visibility and installation rollback at every activation position. Duplicate pending pointers preserve an already successful assignment, while an obsolete owner reference is invalidated. An installed frame hook is executed through a synthetic x86 entry, including checks that ESP and ESI are restored. Each test has a ten-second timeout. Both run from this repository alone.
 
-The tests cover deterministic resource and adapter behavior. Initial stream creation, a failure while restoring a lost device, real memory pressure and driver behavior require their own evidence. The option remains experimental until its game integration has been exercised in a controlled game session.
+The tests cover deterministic resource and adapter behavior. Initial stream creation, a failure while restoring a lost device, real memory pressure and driver behavior require their own evidence. The option remains experimental and defaults off.
+
+### Controlled game test, 12 December 2026
+
+The matching game build loaded its supplied Solo skirmish scenario with this feature enabled. A private debugger probe advanced the free-bucket scan cursor after one completed pending entry to request growth, then supplied `E_OUTOFMEMORY` at exactly one pending Direct3D allocation call. Array lengths and existing GPU capacity were retained during preparation.
+
+The old 92-byte stream object and all 220,000 logical CPU bytes remained identical across the failed request. The game reached native unlocking and pass completion. After the delayed visibility request, a further controlled growth request expanded that same stream from 5000 to 6550 vertices using real replacement resources. Screenshots after recovery showed rendered terrain and simulation time advancing from 00:01 to 00:06. The final run took 38.7 seconds including startup, scenario selection and cleanup. The runner verified profile restoration and desktop isolation.
+
+The error status was supplied by the probe. This test establishes the in-game recovery path for that controlled case. It does not measure real driver memory exhaustion. The test process was explicitly stopped after the observations.
 
 ## Deutsch
 
@@ -44,4 +52,4 @@ The tests cover deterministic resource and adapter behavior. Initial stream crea
 
 Bei weiterhin offenem Fehler fordert der Fix nach dem Bildabschluss höchstens einmal pro Sekunde eine neue Sichtbarkeitsrunde an. Dadurch kann fehlende Geometrie auch bei ruhender Kamera erneut erstellt werden. Ein erfolgreicher vollständiger Durchlauf oder das Leeren des Terrains beendet die Wiederholung. Der Fix speichert keine Koordinatenzeiger über mehrere Bilder.
 
-Die beiden Standardtests verwenden ein simuliertes Grafikgerät und künstliche Terrain-Einträge. Geräteverluste, Erstinitialisierung, echter Speicherdruck und ein kontrollierter Spieltest sind eigene Prüfumfänge. Das Modul ist experimentell.
+Die beiden Standardtests verwenden ein simuliertes Grafikgerät und künstliche Terrain-Einträge. Am 12. Dezember 2026 bestand zusätzlich ein kontrollierter Solo-Spieltest mit einmalig vorgegebenem `E_OUTOFMEMORY`, unveränderten alten Ressourcen und anschließender erfolgreicher Vergrößerung desselben Streams. Der Lauf dauerte einschließlich Start und Bereinigung 38,7 Sekunden. Geräteverluste, Erstinitialisierung und echter Speicherdruck sind eigene Prüfumfänge. Das Modul ist experimentell.
