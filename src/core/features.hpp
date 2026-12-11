@@ -86,6 +86,7 @@ inline constexpr Feature features[]{
     {"multiplayer_update_completion", false, FeatureTarget::proxy, {"multiplayer_lifecycle"}},
     {"object_mask_damage", false},
     {"setupwin_save_load", true},
+    {"terrain_vertex_growth", false},
 };
 
 inline constexpr std::size_t feature_count = std::size(features);

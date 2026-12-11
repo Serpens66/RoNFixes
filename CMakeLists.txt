@@ -36,6 +36,7 @@ target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_mod_description/modul
   src/fixes/multiplayer_mod_acquisition/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_lobby_initialization/module.cpp src/fixes/multiplayer_join_failure/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/farther_zoom/module.cpp)
+target_sources(ronfixes_core PRIVATE src/fixes/terrain_vertex_growth/module.cpp src/fixes/terrain_vertex_growth/recovery.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/local_mod_scripts/module.cpp src/fixes/local_mod_startup/module.cpp src/fixes/game_restart/module.cpp src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
 target_sources(ronfixes_core PRIVATE
   src/fixes/additive_mods/module.cpp src/fixes/additive_mods/rules.cpp src/fixes/additive_mods/dialog.cpp
@@ -779,6 +780,14 @@ if(BUILD_TESTING)
     set_tests_properties(farther_zoom_native PROPERTIES LABELS "game")
   endif()
   add_test(NAME core COMMAND RoNFixesTests)
+  add_executable(RoNFixesTerrainVertexGrowthTests tests/terrain_vertex_growth_tests.cpp src/fixes/terrain_vertex_growth/recovery.cpp)
+  target_include_directories(RoNFixesTerrainVertexGrowthTests PRIVATE src)
+  add_test(NAME terrain_vertex_growth COMMAND RoNFixesTerrainVertexGrowthTests)
+  add_executable(RoNFixesTerrainVertexGrowthAdapterTests tests/terrain_vertex_growth_adapter_tests.cpp src/fixes/terrain_vertex_growth/module.cpp src/hooks/manager.cpp)
+  target_compile_definitions(RoNFixesTerrainVertexGrowthAdapterTests PRIVATE RONFIXES_TESTING=1)
+  target_link_libraries(RoNFixesTerrainVertexGrowthAdapterTests PRIVATE ronfixes_core)
+  add_test(NAME terrain_vertex_growth_adapters COMMAND RoNFixesTerrainVertexGrowthAdapterTests)
+  set_tests_properties(terrain_vertex_growth terrain_vertex_growth_adapters PROPERTIES TIMEOUT 10)
   add_test(NAME launcher_bootstrap COMMAND RoNFixesLauncher
     --game "$<TARGET_FILE:RoNFixesFixture>" --dll "$<TARGET_FILE:RoNFixesProbe>"
     --config "${CMAKE_SOURCE_DIR}/tests/fixture.ini" --log "${CMAKE_BINARY_DIR}/launcher-test.log"

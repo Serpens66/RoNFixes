@@ -1,5 +1,6 @@
 #include "module.hpp"
 #include "fixes/farther_zoom/module.hpp"
+#include "fixes/terrain_vertex_growth/module.hpp"
 #include "fixes/multiplayer_lobby_initialization/module.hpp"
 #include "fixes/multiplayer_pump_counter/module.hpp"
 #include <array>
@@ -80,6 +81,8 @@ std::span<const FixModule> registered_modules() {
                   object_mask_damage::check, object_mask_damage::hooks},
         FixModule{"farther_zoom", "Allow the existing farther camera step",
                   farther_zoom::check, farther_zoom::hooks},
+        FixModule{"terrain_vertex_growth", "Preserve terrain resources when buffer growth fails",
+                  terrain_vertex_growth::check, terrain_vertex_growth::hooks},
     };
     return modules;
 }

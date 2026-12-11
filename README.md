@@ -18,6 +18,8 @@ The standard profile also unlocks the existing farther camera zoom step in all g
 
 **Optional fixes**
 
+- **Terrain vertex buffers.** Preserves existing terrain resources when growth allocation fails and retries missing geometry. Defaults off and remains experimental. [Contract and deterministic tests](src/fixes/terrain_vertex_growth/README.md).
+
 - **Additive rule mods.** Optional Solo rule fragments, rule combinations and formatted Workshop details. [Usage and package format](docs/Additive_Mods.md#english).
 - **Damage modifiers.** Fixes the wrong age assigned to Barks and Triremes when mod assets reload early, and restores class damage modifiers whose malformed lookup keys caused the game to use 100%. [Barks and Triremes](src/fixes/bark_trireme_damage/README.md#english) · [Object masks](src/fixes/object_mask_damage/README.md#english).
 - **Multiplayer lobbies and connections.** Handles specific failures when creating, joining, rejoining or starting a lobby, including silent creation failures, stuck starts, stale callbacks and incorrect host roles. [Lobby sessions](docs/Multiplayer_Sessions.md#english) · [Lobby lifecycle](docs/Multiplayer_Lifecycle.md#english).
@@ -80,6 +82,8 @@ RoNFixes korrigiert Fehler in **Rise of Nations: Extended Edition**, Steam-Build
 In der Standardkonfiguration ist außerdem die vorhandene weitere Kamerastufe in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).
 
 **Optional zuschaltbar**
+
+- **Terrain-Vertex-Puffer.** Erhält vorhandene Ressourcen bei fehlgeschlagenem Wachstum und wiederholt die Erzeugung fehlender Geometrie. Standardmäßig aus und experimentell. [Vertrag und deterministische Tests](src/fixes/terrain_vertex_growth/README.md#deutsch).
 
 - **Additive Regelmods.** Optionale Solo-Teilmods, Regelkombinationen und formatierte Workshop-Details. [Nutzung und Paketformat](docs/Additive_Mods.md#deutsch).
 - **Schadensberechnung.** Korrigiert das falsche Zeitalter von Barks und Triremen beim frühen Nachladen von Moddateien. Stellt außerdem Klassenmultiplikatoren wieder her, die durch fehlerhafte Objektmasken-Schlüssel auf 100 % fielen. [Barks und Triremen](src/fixes/bark_trireme_damage/README.md#deutsch) · [Objektmasken](src/fixes/object_mask_damage/README.md#deutsch).
