@@ -1,3 +1,80 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Testing and release validation
+
+RoNFixes targets Win32 with MSVC, C++23, and RelWithDebInfo. The launcher checks binary identity and installs hooks before the game's first instruction. Builds and tests start dedicated test programs and leave installed game files untouched.
+
+## Test profiles
+
+From the source directory, run the following commands.
+
+```powershell
+cmake --preset windows-x86
+cmake --build --preset windows-x86
+ctest --preset windows-x86 --output-on-failure
+```
+
+The default build registers standalone tests that require no Steam files. The suite covers configuration, PE identity, Win32 arguments, real inline and mid-hooks on test functions, complete byte guards, overlap detection, and rollback after simulated partial activation. The bootstrap test uses a dedicated test program and probe DLL.
+
+Optional CMake configuration variables are listed below.
+
+| Cache variable | Expected input and coverage |
+| --- | --- |
+| `RONFIXES_GAME_DIR` | Path to your unmodified installation containing `riseofnations.exe` and the matching DLLs from Steam build `14787288`. Tests check binary identity and can use a module loaded locally or mapped into test memory. |
+| `RONFIXES_NATIVE_FIXTURE_DIR` | Optional directory with separately supplied native fixtures for the relevant research tests. The standard checkout and normal gameplay work without it. |
+| `RONFIXES_PYTHON` | Optional path to the Python interpreter for additional wrapper and bootstrap tests. |
+
+```powershell
+cmake --preset windows-x86 -DRONFIXES_GAME_DIR="D:/Games/Rise of Nations"
+cmake --build --preset windows-x86
+ctest --preset windows-x86 -N
+ctest --preset windows-x86 --output-on-failure
+```
+
+`ctest -N` lists the tests registered in the current build. After configuring, run an individual group with `ctest --preset windows-x86 -L game` or `ctest --preset windows-x86 -L native-fixture`. The historical full lab run and the default local run can have different test counts. Native fixtures execute only the defined original code paths. Depending on the fixture, controlled stubs replace UI, SDK, or allocator boundaries.
+
+## Proton infrastructure test
+
+Extract the installed build on Linux and use your existing Steam Proton prefix. Set this temporary launch option.
+
+```text
+python3 "/absolute/path/to/install/tests/proton_smoke.py" %command%
+```
+
+The test launches `RoNFixesFixture.exe` with the separate probe DLL under Proton and verifies that the arguments reach the test program. Expect `READY hooks=1`, `INITIALIZATION_STATUS=0`, `APPLICATION_RELEASED`, `APPLICATION_EXIT=0`, and the hook value 77. Remove the launch option afterwards. A live lobby and a game under Proton require separate tests.
+
+## Save-loading fix
+
+`save_attempt_scope` checks nested x86 thiscall invocations, native exception propagation, and context cleanup. `save_hook_contracts` requires the validated local EXE and checks complete guards, all three hook sites, and rollback on a relocated copy. Instrumented Windows runs observed the rejection dialog and a full reset three times. Accepted multiplayer saves and repeated mod transitions have their own test conditions. [Contract and observed limits](SetupWin_Fix_Contract.md#english).
+
+## Receiving multiplayer descriptions (2026-10-05)
+
+The original native receiver passes 180 bytes to the conversion routine for the 512-byte `mod_desc` and scenario description fields. Four validated EXE mid-hooks correct the capacity for the current and previous state. Tests cover up to 511 bytes of ASCII, multibyte UTF-8, guard mutations, and rollback. The separate name fields are 180 bytes. [EXE adapter](../src/fixes/multiplayer_mod_description/module.cpp) · [Test](../tests/mod_description_tests.cpp).
+
+### Routing private multiplayer descriptions (EE 2024)
+
+At proxy RVA `0xCDA7`, the proxy adapter routes the exact UTF-16 key `mod_desc` to the intended private lobby path. The native routing and rollback test distinguishes the key from strings with the same prefix. Receive capacity and proxy routing have separate tests. Long descriptions still need live server and UI verification. [Proxy adapter](../src/fixes/multiplayer_mod_description/routing.cpp).
+
+## Multiplayer regression coverage
+
+The full lab run passed 173 serial CTests using locally supplied original binaries and native test data. A core regression test confirms that the hook manager rejects two hook sites sharing the same original trampoline slot before activation. The CNG object buffer remains alive until after `BCryptDestroyHash`. [Windows API contract](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptcreatehash#parameters).
+
+| Test | Checked failure path |
+| --- | --- |
+| `multiplayer_creation_rollback_controller` | A callback revokes ownership. Completion and a subsequent request leave the retired service memory untouched. |
+| `multiplayer_rejoin_first_owner` | On first entry, only the selected thread creates the tracking structure. |
+| `multiplayer_admission_native_recovery` | Allocation failures before notification preserve the original native exception. |
+| `multiplayer_codec_receive_search` | A marked property that exceeds the length limit reports one error and preserves the previous list. A corrected retry publishes a new result. |
+| `multiplayer_diagnostic_contracts` | Join diagnostics distinguish owner, non-owner, and an unavailable identity comparison. |
+
+The combined local Windows bootstrap, earlier two-PC lobby tests, and isolated member fixtures each cover different paths. [Runtime evidence and limits](Multiplayer_Test_Evidence.md#english) · [Fix catalog](Fix_Catalog.md#english).
+
+---
+
+<a name="deutsch"></a>
+
 # Prüfung und Freigabe
 
 RoNFixes zielt auf Win32 mit MSVC, C++23 und RelWithDebInfo. Der Launcher prüft die Binäridentität und setzt Hooks vor dem ersten Spielcode. Die Builds und Tests starten eigene Testprogramme und verändern keine installierten Spieldateien.

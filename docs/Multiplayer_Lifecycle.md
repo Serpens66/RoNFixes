@@ -1,3 +1,55 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Multiplayer object lifetime and error paths
+
+This guide covers the June 2024 edition, Steam build `14787288`. The linked contracts, sources and test programs are part of the checkout. The parser defaults the switches below to off. Native code and build contracts are in each fix directory and in the [runtime integration](../src/core/runtime.cpp). The [architecture](Architecture.md#english) describes the shared byte checks, installation and rollback.
+
+## Creation attempts and the Party client
+
+`multiplayer_lifecycle` combines [Creation Attempt](../src/fixes/multiplayer_creation_attempt/), [Close Guard](../src/fixes/multiplayer_close_guard/) and [Create Failure Stop](../src/fixes/multiplayer_create_failure_stop/). `lifecycle_hooks_at` supplies the combined plan. It requires the matching `CrossplayProxy.dll` and PlayFab binary and the verified import/export path for `PFLobbyLeave`. The bootstrap prepares the hook plans and pins the proxy and SDK for the life of the process. The lifecycle manager binds itself to the game thread on the first native Create root call. [Runtime integration](../src/core/runtime.cpp).
+
+- **Callback identity.** Native callback copies share an attempt generation. The registry tracks identity separately from callback association. Only a successful SDK return binds the handle and retains identifying data for a possible rollback. Native callback arguments, destructors and exceptions stay on their original invocation path. [Native fixtures](../tests/creation_callbacks_tests.cpp).
+- **Rollback.** A stable context with copied entity ID and type belongs to the `RollbackController`. SDK acceptance and a matching `LeaveCompleted` are separate conditions. An immediate negative return, an exception with unknown acceptance status, and a duplicate completion each have their own path. The adapter verifies its currently bound attempt generation before every native access. If reentrant code revokes ownership, the adapter stops accessing the service object. Context addresses stay reserved while the SDK can still deliver events. Layer termination or timeout alone is insufficient to release them. [Rollback regression test](../tests/creation_controller_tests.cpp).
+- **Stale Party completion.** A Close ticket shares a weak reservation of the client control block across all copies. Native reset, stop and destructor boundaries invalidate the relevant tickets. A known ticket enters the original completion only for a current request that has not already run. Unknown callbacks follow the original path. Preserve the three check points in the original function body when porting because player notifications can change the client during the call. [Client and Close adapter](../src/fixes/multiplayer_close_guard).
+- **Failed Party Create.** `multiplayer_create_failure_stop` is part of the same bundle. After the error text is handled and freed, execution resumes in the original parameter epilogue. The creation observer notifies rollback of the failed Party call once the caller reaches the original error handling. [Create error adapter](../src/fixes/multiplayer_create_failure_stop).
+
+Read `bundle.cpp`, the observer, registry and pin components, and `runtime.cpp` together when porting. Lobby Admission also uses `ClearLobbyData` at proxy RVA `0x372F0` and the event read site at `0x315D0`. `ResetNetworkObject`, Stop and the shared callback Delete have observers for rejoin. The registered observers must remain valid until all hooks have been removed. Install a single combined plan for a shared RVA.
+
+## Dispatcher, rejected requests and event batches
+
+| Switch | Intervention and ownership | Local test targets |
+| --- | --- | --- |
+| `multiplayer_callback_lifetime` | On both dispatch paths, after a received context has been successfully removed from the registry, the hook cleans it up only if the callback throws. Run the native variant destructor first, then free the 56-byte block with the native allocator. The original exception propagates. The original caller owns cleanup after a normal return. [Code](../src/fixes/multiplayer_callback_lifetime/module.cpp) | `multiplayer_callback_lifetime`, `multiplayer_callback_update` |
+| `multiplayer_rejected_update`, `multiplayer_rejected_create`, `multiplayer_rejected_leave`, `multiplayer_rejected_join`, `multiplayer_rejected_lock`, `multiplayer_rejected_kick`, `multiplayer_rejected_clear_self`, `multiplayer_rejected_find` | One native `popCallback` call per immediate failure path. If it removes a context, destroy and free that context before the original error delivery. The caller retains its own C++ unwind and flag or notification path. [Sources](../src/fixes/multiplayer_callback_lifetime/) · [Rejection tests](../tests) | `multiplayer_*_rejection`, `multiplayer_*_rejection_unwind`, observer tests |
+| `multiplayer_event_batch` | After a successful `StartProcessingStateChanges`, copies the valid event pointers into its own list. Nested starts may reuse the same native output list. On an exception, passes the open batch to Finish exactly once. If Finish fails or throws, logs that failure and propagates the original exception. [Code](../src/fixes/multiplayer_event_batch/module.cpp) | `multiplayer_callback_update`, `multiplayer_lifecycle_bundle` |
+| `multiplayer_context_retention` | The timeout path runs the visit and variant destructor as usual. It skips only the final `delete`, so the 56-byte block cannot be reused for a new request before process exit. This costs 56 bytes plus allocator overhead per timeout reached. [Context ownership and tests](#dispatcher-rejected-requests-and-event-batches) | `multiplayer_dispatcher_lifetime` |
+
+`multiplayer_event_batch` requires `multiplayer_callback_lifetime`. When update completion handling is also active, `composed_hooks_at` takes the original trampoline recipient of the update pump hook. The batch scope then surrounds that same call. If an exception occurs, the normal observer completion does not run. The combination installs exactly one update pump hook.
+
+## Targeted error paths and handle allocation
+
+| Switch | Porting contract | Test |
+| --- | --- | --- |
+| `multiplayer_create_error` | Only a negative result from a fully completed modal dialog (`state == 4`) takes the existing localized error dialog. If diagnostics are active at the site, their observer runs before the continuation changes. [Source](../src/fixes/multiplayer_create_error/module.cpp) | `multiplayer_create_error_dialog` |
+| `multiplayer_session_failure` | After native Party cleanup, changes only `Starting` to `Stopped`. Finished and successful sessions, and the PF handle reserved for retries, retain their original state. [Source](../src/fixes/multiplayer_session_failure/module.cpp) | `multiplayer_session_failure` |
+| `multiplayer_join_failure` | A failed Party join jumps to the original epilogue after the original error handling and destructors. `contract.hpp` records the full function body and the PE relocations to account for. [Sources](../src/fixes/multiplayer_join_failure/) | `multiplayer_join_failure` |
+| `multiplayer_owner_guard` | A successful SDK call with a null owner output pointer takes the existing no-refresh path before constructing a temporary string. Host roles are their own bundle. [Source](../src/fixes/multiplayer_owner_guard/module.cpp) | `multiplayer_owner_guard` |
+| `multiplayer_handle_uniqueness` | The guard and five producer wrappers are installed together in the identity-verified PlayFab DLL. The guard checks under the native lock before publication. A retry requires a matching rejection from that guard for the same manager and direct call site. There are at most 64 total attempts, each after original cleanup. An identical HRESULT alone is insufficient. [Handle tests](../tests/lobby_handle_generator_tests.cpp) | `multiplayer_lobby_handle_generator`, `multiplayer_lifecycle_bundle`, [two-PC lobby](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby) |
+
+Run these tests from `RoNFixes` after the documented Win32 build. Some tests load a local image of the verified binary or execute verified fragments of original code. Depending on the test, SDK or UI calls are replaced.
+
+```powershell
+ctest --preset windows-x86 --parallel 1 -R 'multiplayer_(creation_|create_failure_|create_error_dialog|callback_|.*_rejection|dispatcher_lifetime|join_failure|session_failure|owner_guard|lobby_handle_generator|lifecycle_bundle)'
+```
+
+For live multiplayer, refer to the package, enabled switches, game build and conditions of each [in-game test](Fix_Catalog.md#in-game-evidence). Original-code fixture tests and successful bootstrap checks cover their stated paths. A complete map startup requires a separate test.
+
+---
+
+<a name="deutsch"></a>
+
 # Multiplayer-Lebensdauer und Fehlerpfade
 
 Geltungsbereich ist EE Juni 2024, Steam-Build `14787288`. Die verlinkten Verträge, Quellen und Testprogramme befinden sich im Checkout. Die folgenden Schalter sind im Parser standardmäßig aus. Der native Code und die Build-Verträge befinden sich im jeweiligen Fixordner und in der [Runtime-Zusammensetzung](../src/core/runtime.cpp). Die [Architektur](Architecture.md) beschreibt die gemeinsame Byteprüfung, Installation und Rücknahme.

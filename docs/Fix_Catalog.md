@@ -1,3 +1,119 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# RoNFixes catalog for modders
+
+The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source and test links refer to a complete source checkout. In-game tests require a local Steam installation of the matching build.
+
+## Select and port a fix
+
+1. Find the setting and source directory below. The [shipped INI](../config/RoNFixes.ini) and the [parser defaults](../src/core/config.hpp) are separate profiles. With no setting present, `setupwin_save_load`, `multiplayer_tick_wrap`, and `farther_zoom` default to enabled. The shipped INI also enables `local_mod_startup` and `local_mod_scripts`. Other options are disabled, including options absent from the sample INI.
+2. Run a local test using the [normal launcher command](../README.md#start-on-windows) and your own `--config`. When isolating one configurable fix, set each of the three parser defaults to `false` unless it is the subject of the test. The launcher restart adapter loads independently of those settings. For network fixes, check the dependencies and combined hook sites below.
+3. Before porting a fix, read its contract and hooking requirements together. The contract covers module path, hash, PE32, CodeView GUID and age, RVA and complete instruction bytes, registers and stack, ownership, lifetime, and cleanup paths. Audit the contract against the original binary for each target build. The [extension contract](Architecture.md#english) describes shared installation and rollback.
+4. Record the game build, settings, and execution path with test results. CTest and isolated tests against a local binary image verify their specific cases. The [runtime reports](#in-game-evidence) document the game flows observed separately.
+
+## Game, mods, and launcher
+
+| Setting or component | Source directory | Behavior and evidence |
+| --- | --- | --- |
+| `setupwin_save_load` | [setupwin_save_load](../src/fixes/setupwin_save_load/) | Defers the mod switch until after participant validation when loading a multiplayer save. Three instrumented rejection paths across two processes. [Contract](SetupWin_Fix_Contract.md#english) |
+| `farther_zoom` | [farther_zoom](../src/fixes/farther_zoom/) | Enables the farther camera step. Covered by `farther_zoom_native` and a local game test. [Camera zoom](Game_Build_And_Local_Mods.md#camera-zoom) |
+| `local_mod_startup` | [local_mod_startup](../src/fixes/local_mod_startup/) | Reads the saved state of local packages before the first menu assets load. [Startup contract](Game_Build_And_Local_Mods.md#mod-status-at-startup) |
+| `local_mod_scripts` | [local_mod_scripts](../src/fixes/local_mod_scripts/) | Supplies the exact local path for the selected standalone solo BHS script. [BHS contract](Game_Build_And_Local_Mods.md#separate-solo-script-selection) |
+| `bark_trireme_damage` | [bark_trireme_damage](../src/fixes/bark_trireme_damage/) | Preserves the age of both vanilla ships in the damage matrix during the early reload. [Game test and matrix](../src/fixes/bark_trireme_damage/README.md#verification) |
+| `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Restores the `balance.xml` keys for class multipliers. [Game test and matrix](../src/fixes/object_mask_damage/README.md#verification) |
+| Launcher restart adapter | [game_restart](../src/fixes/game_restart/) | Uses launcher-provided shared memory for “Reload Assets”. The launcher starts the successor through the same bootstrap after native cleanup. The exit code alone is insufficient to trigger a restart. [Restart contract](Game_Build_And_Local_Mods.md#reload-assets-and-the-successor-process) |
+
+## Multiplayer contracts for porting
+
+- [Lobby sessions, Ready, start, and rejoin](Multiplayer_Sessions.md#english)
+- [Lifetime of create and leave operations, dispatcher contexts, and SDK events](Multiplayer_Lifecycle.md#english)
+- [Roster, endpoints, and timeout candidates](Multiplayer_Roster.md#english)
+- [Text transport, search, invitations, and diagnostics](Multiplayer_Codec_Search.md#english)
+
+## Multiplayer lobbies and connection state
+
+| Setting | Source directory | Purpose |
+| --- | --- | --- |
+| `multiplayer_apply` | [multiplayer_apply](../src/fixes/multiplayer_apply/) | Keeps Apply available while at least one change flag is set. [Hook contract](Multiplayer_Apply_Fix.md#english) |
+| `multiplayer_lobby_initialization` | [multiplayer_lobby_initialization](../src/fixes/multiplayer_lobby_initialization/) | Initializes the update byte on lobby object construction. |
+| `multiplayer_start_attempt` | [multiplayer_start_attempt](../src/fixes/multiplayer_start_attempt/) | Binds start and cancel completions to the corresponding lobby attempt and its SetupWin. |
+| `multiplayer_connection_deadline` | [multiplayer_connection_deadline](../src/fixes/multiplayer_connection_deadline/) | Keeps the connection deadline and cancel state consistent when leaving the modal path. |
+| `multiplayer_ready_slot_guard` | [multiplayer_ready_slot_guard](../src/fixes/multiplayer_ready_slot_guard/) | Rejects Ready without a local roster slot. |
+| `multiplayer_lock_order` | [multiplayer_lock_order](../src/fixes/multiplayer_lock_order/) | Sends lock requests through the native queue even if the cached value already matches. |
+| `multiplayer_lifecycle` | [multiplayer_creation_attempt](../src/fixes/multiplayer_creation_attempt/), [multiplayer_close_guard](../src/fixes/multiplayer_close_guard/), [multiplayer_create_failure_stop](../src/fixes/multiplayer_create_failure_stop/) | Shared bundle for creation-attempt lifetime and rollback, and for assigning close events to the right attempt. |
+| `multiplayer_create_error` | [multiplayer_create_error](../src/fixes/multiplayer_create_error/) | Uses the native error dialog when a failed lobby creation completes. |
+| `multiplayer_session_failure` | [multiplayer_session_failure](../src/fixes/multiplayer_session_failure/) | Clears the Starting state after native cleanup of a failed Party session setup. |
+| `multiplayer_join_failure` | [multiplayer_join_failure](../src/fixes/multiplayer_join_failure/) | Stops a failed Party join after error handling. |
+| `multiplayer_rejoin_guard` | [multiplayer_rejoin_guard](../src/fixes/multiplayer_rejoin_guard/) | Binds rejoin retries, completions, and cached packets to their connection. |
+| `multiplayer_owner_guard` | [multiplayer_owner_guard](../src/fixes/multiplayer_owner_guard/) | Guards the native owner refresh when an SDK call succeeds with a null pointer. |
+| `multiplayer_update_completion` | [multiplayer_update_completion](../src/fixes/multiplayer_update_completion/) | Waits for the local cache to publish an update after the SDK signals completion. |
+| `multiplayer_lobby_admission` | [multiplayer_lobby_admission](../src/fixes/multiplayer_lobby_admission/) | Coordinates rollback and error states when lobby admission fails. |
+| `multiplayer_handle_uniqueness` | [multiplayer_handle_uniqueness](../src/fixes/multiplayer_handle_uniqueness/) | Prevents publishing duplicate active SDK lobby handles. [Two-PC lobby](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby) |
+| `multiplayer_member_batch` | [multiplayer_member_batch](../src/fixes/multiplayer_member_batch/) | Processes every member in a lobby update batch. [Contract](Multiplayer_Member_Batch_Fix.md#english) |
+| `multiplayer_member_removed` | [multiplayer_member_removed](../src/fixes/multiplayer_member_removed/) | Compares the contents of entity ID and entity type for removed members. |
+| `multiplayer_saved_transition` | [multiplayer_saved_transition](../src/fixes/multiplayer_saved_transition/) | Uses the updated lobby host role when resetting members during a saved-game transition. |
+| `multiplayer_endpoint_identity` | [multiplayer_endpoint_identity](../src/fixes/multiplayer_endpoint_identity/) | Preserves the new Party endpoint when stale cleanup arrives. |
+| `multiplayer_diagnostics` | [multiplayer_diagnostics](../src/fixes/multiplayer_diagnostics/) | Logs lobby setup, errors, and departure. [Diagnostics contract](Multiplayer_Diagnostics.md#english) |
+
+## Network layer, callbacks, and messages
+
+| Setting | Source directory | Purpose |
+| --- | --- | --- |
+| `multiplayer_capacity` | [multiplayer_capacity](../src/fixes/multiplayer_capacity/) | Blocks player allocation once all eight slots are occupied. |
+| `multiplayer_departure_identity` | [multiplayer_departure_identity](../src/fixes/multiplayer_departure_identity/) | Assigns received departures by sender identity, which stays stable as roster indices change. |
+| `multiplayer_timeout_identity` | [multiplayer_timeout_identity](../src/fixes/multiplayer_timeout_identity/) | Preserves timeout candidate identities while multiple entries are removed. |
+| `multiplayer_tick_wrap` | [multiplayer_tick_wrap](../src/fixes/multiplayer_tick_wrap/) | Makes heartbeat and timeout comparisons safe across counter wraparound. [NetLib hook](../src/fixes/multiplayer_tick_wrap/module.cpp) |
+| `multiplayer_cache_replay` | [multiplayer_cache_replay](../src/fixes/multiplayer_cache_replay/) | Replays a complete member list received early when it is still relevant. |
+| `multiplayer_cache_session_reset` | [multiplayer_cache_session_reset](../src/fixes/multiplayer_cache_session_reset/) | Discards the cached list after a successful native disconnect. |
+| `multiplayer_host_roles` | [multiplayer_host_roles](../src/fixes/multiplayer_host_roles/) | Aligns native host roles with owner publication and checks whether a joining guest already owns the lobby. [Two-PC lobby](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby) |
+| `multiplayer_join_lifetime` | [multiplayer_join_lifetime](../src/fixes/multiplayer_join_lifetime/) | Releases the unpublished player if copying the identity fails. |
+| `multiplayer_log_capacity` | [multiplayer_log_capacity](../src/fixes/multiplayer_log_capacity/) | Bounds native NetLib log output and preserves the null terminator. |
+| `multiplayer_pump_counter` | [multiplayer_pump_counter](../src/fixes/multiplayer_pump_counter/) | Restores the game update pump's call depth during exception unwinding. |
+| `multiplayer_context_retention` | [multiplayer_context_retention](../src/fixes/multiplayer_context_retention/) | Reserves expired context addresses after timeouts until process exit. [Context ownership and tests](Multiplayer_Lifecycle.md#dispatcher-rejected-requests-and-event-batches) |
+| `multiplayer_callback_lifetime` | [multiplayer_callback_lifetime](../src/fixes/multiplayer_callback_lifetime/) | Releases detached callback contexts on exceptions. |
+| `multiplayer_event_batch` | [multiplayer_event_batch](../src/fixes/multiplayer_event_batch/) | Ensures acquired SDK events are completed during exception unwinding. |
+| `multiplayer_rejected_update`, `multiplayer_rejected_create`, `multiplayer_rejected_leave`, `multiplayer_rejected_join`, `multiplayer_rejected_lock`, `multiplayer_rejected_kick`, `multiplayer_rejected_clear_self`, `multiplayer_rejected_find` | [multiplayer_callback_lifetime](../src/fixes/multiplayer_callback_lifetime/) | Separate ownership fixes for SDK requests rejected synchronously. Each option has its own hook site and return contract. |
+| `multiplayer_search_failure` | [multiplayer_search_failure](../src/fixes/multiplayer_search_failure/) | Keeps failed search responses out of the native success path. |
+| `multiplayer_search_recovery` | [multiplayer_search_recovery](../src/fixes/multiplayer_search_recovery/) | Preserves the prior list when search conversion or allocation fails. |
+| `multiplayer_invitation_intent` | [multiplayer_invitation_completion](../src/fixes/multiplayer_invitation_completion/) | Preserves a pending invitation while the local member cache is incomplete. [Invitation adapter](../src/fixes/multiplayer_invitation_completion/native_intent.cpp) |
+| `multiplayer_name_slot` | [multiplayer_name_slot](../src/fixes/multiplayer_name_slot/) | Reserves an empty public name slot during serialization. |
+| `multiplayer_mod_description` | [multiplayer_mod_description](../src/fixes/multiplayer_mod_description/) | Uses the correct receive capacity and routes private mod and scenario descriptions to the appropriate consumer. |
+| `multiplayer_text_transport` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Shared send and receive adapters for marked lobby messages. Every peer in a marked game needs a compatible implementation. |
+| `multiplayer_create_pre_submit` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Separate entry point for the native create writer before SDK submission. |
+| `multiplayer_receiver_array` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Releases temporary receive arrays when decoding or applying attributes throws. |
+| `multiplayer_receiver_cache_move` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Moves fully decoded temporary maps into the cache and includes array cleanup. |
+| `multiplayer_reserved_sentinel` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Preserves reserved end positions and the native end-of-packet marker. |
+
+## Dependencies and shared hook sites
+
+The table omits the shared `multiplayer_` prefix from setting names. [INI validation](../src/core/config.cpp) · [Runtime registration and composition](../src/core/runtime.cpp).
+
+| Setting | Required settings |
+| --- | --- |
+| `cache_session_reset` | `cache_replay` |
+| `connection_deadline`, `lock_order` | Each requires `start_attempt` |
+| `event_batch` | `callback_lifetime` |
+| `search_recovery` | `event_batch`, which also requires `callback_lifetime` |
+| `rejoin_guard`, `update_completion` | Each requires `lifecycle` |
+| `lobby_admission` | `lifecycle`, `callback_lifetime`, `event_batch`, `update_completion` |
+| `text_transport` | `lobby_admission`, `update_completion`, `lifecycle`, `callback_lifetime`, `event_batch`, `search_recovery`, `rejected_create`, `rejected_update` |
+
+- `connection_deadline` includes the Ready slot check. `search_recovery` also handles the failure exit provided by `search_failure`. `text_transport` owns the create entry point along with the shared receive hooks for array cleanup and moving maps into the cache.
+- `event_batch` and `update_completion` share an update entry point. `lobby_admission` composes its return hook with other join fixes. `multiplayer_diagnostics` and `multiplayer_create_error` can share a branch that handles create results. Preserve the call order and ownership transfers from `runtime.cpp` when porting one of these bundles.
+- The callback and codec directories also contain helpers and native test candidates. Runtime use requires either a registered INI setting as documented here or, for restarts, the launcher. Check registration before relying on a given source file at runtime.
+
+## In-game evidence
+
+- [Observed Windows lobby flows on two PCs, bootstrap, and member fixtures](Multiplayer_Test_Evidence.md#english).
+- [Mod status, Reload Assets, solo BHS, and camera zoom on Windows](Game_Build_And_Local_Mods.md#english).
+- [Test profiles and limits, including the Proton wrapper](Validation.md#english).
+
+---
+
+<a name="deutsch"></a>
+
 # RoNFixes für Modder
 
 Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes für EE Juni 2024, Steam-Build `14787288`. Die Links zum Quellcode und zu den Tests beziehen sich auf diesen Checkout. Für einen Spieltest ist die lokale Steam-Installation des passenden Builds erforderlich.

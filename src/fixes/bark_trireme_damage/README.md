@@ -1,3 +1,37 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Bark and Trireme in EE June 2024
+
+Enable the fix with `bark_trireme_damage=true` under `[fixes]` in `RoNFixes.ini`. It is off by default and has no fix dependencies. [Game test and matrix](#verification).
+
+## Porting to another mod
+
+The full correction is in [module.cpp](module.cpp). Use its build check and hook description as the basis for your own hook loader. The verified Win32 build is Steam `14787288`. The bytes at `rise+0x261A1A` must be `8b d8 85 db 78 5d` before installation. `EDI` holds the pointer to `ObjectTypeData`, with `TypeData` at the start of the object. `ESI` holds the prerequisite index and `EAX` holds the result of `TypeData::get_preq`. In the documented case, the callback may correct `EAX` from `578` to `572`. It runs before the displaced instructions, which the hook loader must then execute, including the conditional branch.
+
+The game retains ownership of the original type. The callback checks the type ID at `EDI+0x04`, the raw prerequisites at `EDI+0x30` and the age fields of the current `Game`. It retains no object pointer. Before installation, the loader checks the full EXE SHA-256, PE32 and CodeView GUID/Age from the [shared build check](../../game/ee2024/build.hpp). The bootstrap installs the hook before game code runs. When porting to another build, verify the hook site, register assignments, type IDs and field offsets against that build's original executable. The callback only writes to the CPU context. The module uses the original `unitrules.xml`, `balance.xml` and ship construction rules.
+
+This INI isolates the fix from other configurable RoNFixes modules. The launcher restart adapter is part of the bootstrap.
+
+```ini
+[fixes]
+setupwin_save_load=false
+multiplayer_tick_wrap=false
+farther_zoom=false
+bark_trireme_damage=true
+```
+
+## Verification
+
+Use three fresh processes of the same game build with original data. First launch without a mod or the fix. Next enable a local mod whose only asset is a clearly visible TGA at `art/anim/anim_overlay.tga`. The verified test used an uncompressed 32-bit TGA measuring 1280 × 720 pixels and a uniform colour with an alpha value of 176. Run the same setup again with `bark_trireme_damage` enabled and the other configurable fixes disabled.
+
+Use a debugger in your own test process to read the matrix at `rise+0x812BF4`. It holds 493 × 493 signed little-endian `int16` values. A cell's byte offset is `((attacker ID - 50) * 493 + target ID - 50) * 2`. Bark has ID `323` and Dromon has ID `324`. With the texture and without the fix, Bark → Dromon is 170% in the main menu and the first solo match. The launch without the texture, the second match in the same vanilla process and both matches with the fix give 100%. All 243,049 matrix values match in these cases. Multiplayer, the Workshop trigger and matrices already stored in saves require separate tests.
+
+---
+
+<a name="deutsch"></a>
+
 # Bark und Trireme in EE Juni 2024
 
 Der Fix ist in RoNFixes über `bark_trireme_damage=true` unter `[fixes]` in `RoNFixes.ini` aktivierbar. Der Schalter ist standardmäßig aus und braucht keinen anderen Fix. [Spieltest und Matrix](README.md#nachweis).

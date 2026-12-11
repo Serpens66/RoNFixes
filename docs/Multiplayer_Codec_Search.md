@@ -1,3 +1,52 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Porting multiplayer text transport, search and diagnostics
+
+These source paths refer to the June 2024 edition, Steam build `14787288`. Addresses for the search, codec and invitation adapters are RVAs in `CrossplayProxy.dll` unless the corresponding contract names another module. When porting, check the SHA-256, PE32, CodeView GUID and Age of each affected module, then check the expected instruction bytes. The shared bootstrap prepares the adapters before game code runs. [Architecture](Architecture.md#english) · [Fix catalog](Fix_Catalog.md#english).
+
+## Marked text transport
+
+`multiplayer_text_transport` is a bundle. Registration in `runtime.cpp` combines `cache_protocol_hooks`, `dto_unicode_hooks`, `receive_routing`, `sender_hooks`, `update_entry` and the Create entry hooks in one proxy transaction. `routed_receiver_hooks_at` already installs the shared receive hooks. Installing the same array and cache hooks directly would claim the same sites twice. A custom loader needs the same INI dependencies and shared-site selection as the runtime. [Sources](../src/fixes/multiplayer_text_codec/) · [Runtime integration](../src/core/runtime.cpp) · [Dependencies](Fix_Catalog.md#dependencies-and-shared-hook-sites) · [Text transport fixtures](../tests/codec_transport_tests.cpp).
+
+- Create selects the new transport for native game type `3`. Update uses the two protocol markers in the copied lobby snapshot. Two legacy maps delegate to the original writers. Two marked maps use the new format. A mixed pair is rejected. On receive, the native game/chat routing decision precedes interpretation of any protocol key. Unmarked game and chat data still use the original decoder. Marked games require compatible peers. [Sender](../src/fixes/multiplayer_text_codec/sender_hooks.cpp) · [Receiver](../src/fixes/multiplayer_text_codec/receive_routing.cpp).
+- `transport.hpp` enforces separate limits for search and private properties. It permits up to 30 properties, checks each value's UTF-16 length and checks the UTF-8 byte budget for all values. It orders the numbered entries until `EOP`. The local tests cover these limits. Acceptance by the live service is a separate check. Update encodes deletions as null pointers. Empty strings remain values. Create uses only values backed by a valid C-string pointer. [Packet limits](../src/fixes/multiplayer_text_codec/transport.hpp) · [Update deletions](../src/fixes/multiplayer_text_codec/transport_update.hpp).
+- The native writers publish the key/value array only after building it in full. `PropertyBuffer` uses the native `new[]` and `delete[]` adapters and cleans up partial allocations before ownership transfers. The marked decoder builds its return map after validation and marks the complete map before handoff. Copy, move, reset and destruction use the protocol metadata attached to the native map identity. The receiver hook scope distinguishes the arrays owned by the caller from the SDK arrays borrowed only during Search. [Array ownership](../src/fixes/multiplayer_text_codec/property_buffer.hpp) · [Metadata](../src/fixes/multiplayer_text_codec/cache_protocol_hooks.cpp) · [Receiver adapters](../src/fixes/multiplayer_text_codec/receiver_hooks.cpp).
+- The Create and Update wrappers construct the forwarded native callable in its final argument slot. On Update, if the failure is known to have occurred before the SDK call, the wrapper cleans up only the request it registered. Delivery of a native error or reaching the SDK call rules out a second notification. When porting, check who owns the callback, dispatcher token and parameter copies, along with their exception paths. [Create entry](../src/fixes/multiplayer_text_codec/create_entry.cpp) · [Update entry](../src/fixes/multiplayer_text_codec/update_entry.cpp) · [Registration](../src/fixes/multiplayer_text_codec/native_update_registration.hpp).
+
+## Search results and error delivery
+
+`multiplayer_search_failure` routes the already-cleaned-up negative completion from `OnFindLobbiesResult` to the original epilogue. `multiplayer_search_recovery` installs the same exit as part of the result list transaction. When enabling the recovery module, use its combined hook plan. [Failure exit](../src/fixes/multiplayer_search_failure/module.cpp) · [Transaction](../src/fixes/multiplayer_search_recovery/module.cpp) · [Native receiver fixture](../tests/search_recovery_dispatch_tests.cpp).
+
+The transaction detaches exactly the selected 12-byte vector metadata structure. On failure, the native Tidy routine destroys the new vector and restores the original three pointers. A successful call publishes the complete new list and cleans up the old vector. This guarantee applies to the published list. Side effects in existing cached DTOs, SDK data and notifications outside the call have separate ownership contracts. [Transaction fixture](../tests/search_recovery_hook_tests.cpp).
+
+Ordinary search and invitation notify their original error handlers. Chat delivers data and allocation errors directly to its error handler because an ordinary negative chat search status can trigger native room creation. Error classification covers invalid numbers, UTF-8 errors, length errors and `bad_alloc`. Marked transport can reject validly encoded text as a `length_error` if it is too large for a property. [Original-code regression case](Multiplayer_Test_Evidence.md#search-responses-with-oversized-values). After rollback, each known recipient is notified exactly once. If the recipient identity is unknown, the original exception propagates. Exceptions thrown by the recipient are outside the list transaction. [Chat error fixture](../tests/search_recovery_hook_chat_tests.cpp).
+
+## Standalone helpers and test candidates
+
+| Module | Porting contract |
+| --- | --- |
+| `multiplayer_name_slot` | Adds the empty reserved entry in the existing writer when `name` is absent. The bridge preserves the original frame and exception-handling state. The native map destructor owns the entry. Tested allocation failures must propagate into the writer's unwind path. [Source](../src/fixes/multiplayer_name_slot/module.cpp) · [Writer unwind fixture](../tests/codec_name_slot_eh_tests.cpp). |
+| `multiplayer_mod_description` | Uses the actual 512-byte receive capacity including the terminating zero at four EXE call sites. In the proxy, the exact UTF-16 key `mod_desc` is classified as private. Description capacity and routing can be checked separately. Description admission and transfer, and the 180-byte name fields, have separate contracts. [EXE](../src/fixes/multiplayer_mod_description/module.cpp) · [Proxy](../src/fixes/multiplayer_mod_description/routing.cpp) · [Routing tests](Validation.md#routing-private-multiplayer-descriptions-ee-2024) · [Receive tests](Validation.md#receiving-multiplayer-descriptions-2026-10-05). |
+| `multiplayer_invitation_intent` | Enables the four hooks from `native_intent.cpp`. If the local member is missing, the intent bit remains set. The non-owner path retains native handling and successful game clear removes the bit. Other files in the same directory cover candidates including epoch/handle checks, backoff and rearming the pump. Automatic HTTP retries remain a test candidate. [Production change and invitation adapter](../src/fixes/multiplayer_invitation_completion/native_intent.cpp). |
+| `multiplayer_log_capacity` | Applies to `CrossplayNetLib.dll`. The original caller zeroes 512 UTF-16 elements. The hook changes the capacity `push` to 511 so that the last zero-initialized element terminates the string even when the UCRT fills its allotted capacity. The adapter verifies initialization and continuation. [Source](../src/fixes/multiplayer_log_capacity/module.cpp) · [Formatter test](../tests/log_capacity_tests.cpp). |
+| `multiplayer_diagnostics` | Observers read native fields only during the guarded call. `MPDIAG` and `MPCHAT` log results, preserve LastError and FPU state, and can affect timing through synchronous logging. `joined_user_is_owner` distinguishes a confirmed match, a confirmed difference and unavailable data. [Diagnostics and log format](Multiplayer_Diagnostics.md#english) · [Diagnostics fixture](../tests/multiplayer_diagnostics_tests.cpp) · [Proxy and EXE observation sites](../src/fixes/multiplayer_diagnostics/module.cpp). |
+
+## Testing without a live session
+
+Some fixtures require the unmodified files from your game installation. Configure them with `RONFIXES_GAME_DIR` before running CTest. [Test profiles](Validation.md#test-profiles).
+
+```powershell
+ctest --preset windows-x86 -R 'multiplayer_(codec|search_|name_slot|invitation_|mod_description|log_capacity|log_formatter|diagnostic_contracts)' --output-on-failure
+```
+
+`multiplayer_codec_transport` tests just the data format. `multiplayer_codec_receive_search` runs the original search path and marked decoder, including an oversized property in the second result with an existing list and a successful retry. `multiplayer_search_recovery_dispatch` runs the original dispatcher with controlled SDK boundaries. `multiplayer_diagnostic_contracts` uses synthetic observer data to check byte validation and rollback. These cases are offline. [In-game evidence and its scope](Fix_Catalog.md#in-game-evidence).
+
+---
+
+<a name="deutsch"></a>
+
 # Multiplayer-Text, Suche und Diagnose übernehmen
 
 Die Quellpfade beziehen sich auf EE Juni 2024, Steam-Build `14787288`. Die Adressen der Such-, Codec- und Einladungsadapter sind RVAs in `CrossplayProxy.dll`, solange der jeweilige Vertrag kein anderes Modul nennt. Prüfe beim Portieren SHA-256, PE32, CodeView-GUID und Age jedes betroffenen Moduls und danach die erwarteten Instruktionsbytes. Die gemeinsame Initialisierung bereitet die Adapter vor der Spielcodeausführung vor. [Architektur](Architecture.md) · [Fix-Katalog](Fix_Catalog.md).

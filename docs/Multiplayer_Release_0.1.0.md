@@ -1,3 +1,39 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# RoNFixes Multiplayer 0.1.0
+
+For **Rise of Nations Extended Edition on Steam**, build **14787288** (June 2024). Sign in to Steam and close Rise of Nations if it is already running.
+
+## Windows 11
+
+Double-click the downloaded `RoNFixes-Multiplayer-0.1.0-Windows11.exe`. The launcher extracts its files to `%LOCALAPPDATA%\RoNFixes\Multiplayer\0.1.0`, including a `logs` folder for startup logs. It finds the game in registered Steam libraries and checks the game version.
+
+## Linux with Steam and Proton
+
+Extract the Linux archive in your file manager and double-click `Start-RoNFixes`. The launcher detects the Proton environment installed by Steam. The archive includes the Linux guide. The Linux launcher is a preview. Reaching the lobby under Steam and Proton still needs validation.
+
+## Starting the unpatched game in Steam
+
+Close the RoNFixes instance first. **Play** in the Steam library starts the unpatched game. Each launcher applies the patch to the game process it starts. To remove RoNFixes, delete the downloaded file and the RoNFixes data in the appropriate data directory. On Linux, this directory also holds the game copy and its Proton prefix.
+
+## Included multiplayer fixes
+
+- The game applies updates for several changed players together. The package also includes the existing **Apply Changes** fix.
+- Lobby handle management prevents duplicate assignments.
+- In the verified rejoin sequence following host exit, the guest can no longer incorrectly take over the host role and overwrite lobby settings.
+
+This version passed a two-PC Windows test up to the lobby. The test covered joining, applying changes, ready state, leaving, rejoining and host exit during connection. A separate Windows launcher test reached the main menu and closed the game normally. The multiplayer regression tests and offline Proton launcher tests also passed.
+
+The intermittent failure on first joining the general lobby chat remains open. The specific ready-state failure with three or four human players and starting an online match remain untested for this package.
+
+The included libraries' licenses are in `licenses`.
+
+---
+
+<a name="deutsch"></a>
+
 # RoNFixes Multiplayer 0.1.0
 
 Für **Rise of Nations Extended Edition auf Steam**, Build **14787288** (Juni 2024). Melde dich in Steam an und beende gegebenenfalls ein bereits laufendes Rise of Nations.

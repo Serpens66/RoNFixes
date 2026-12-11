@@ -1,97 +1,109 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
 # RoNFixes
 
-RoNFixes ist ein Modding-Projekt für **Rise of Nations Extended Edition auf Steam**, Build **14787288** (Juni 2024). Die Fixes werden beim Start in den eigenen Spielprozess geladen. Die normale Startschaltfläche in Steam verwendet weiterhin das ungepatchte Spiel.
+RoNFixes patches **Rise of Nations: Extended Edition**, Steam build **14787288** (June 2024). It requires a local installation of that build. Launch the game through RoNFixes to apply the fixes.
 
-Das Quellrepo enthält den Fix-Code, Starter, INI-Profile, ausführbare Testquellen und technische Verträge. Zum Spielen ist eine eigene Installation des passenden Steam-Builds erforderlich. [Fix-Katalog](docs/Fix_Catalog.md) · [Kompatibilität und lokale Mods](docs/Game_Build_And_Local_Mods.md).
+## What it fixes
 
-### Welche Bugs behebt RoNFixes?
+**Enabled in the standard profile**
 
-Mit der ausgelieferten [Standardkonfiguration](config/RoNFixes.ini) sind diese Korrekturen aktiv.
+- **Local mods and solo scripts.** Disabled local mods can supply menu assets at startup, and separately selected solo scripts can fail because the game looks in the wrong folder. RoNFixes applies the saved mod status before loading the menu and uses the selected package's script path. “Reload Assets” restarts the game with the fixes still loaded. [Mod loading and restart](docs/Game_Build_And_Local_Mods.md#english).
+- **Multiplayer saves.** Loading a save with missing players can crash when an early mod switch destroys the lobby window before the game resets it. The experimental fix delays the mod switch until after the player check. [Tested rejection cases](docs/SetupWin_Fix_Contract.md#english).
+- **Multiplayer timing.** Heartbeat and player timeout checks now account for the 32-bit Windows tick counter wrapping after about 49.7 days.
 
-- **Lokale Mods und Szenarioskripte.** Deaktivierte lokale Mods können beim Spielstart Menüdateien und Grafiken laden. Separat ausgewählte Solo-Skripte aus lokalen Modpaketen können beim Laden scheitern, weil das Spiel im falschen Ordner sucht. RoNFixes übernimmt den gespeicherten Modstatus vor dem Laden des Menüs und verwendet für das Skript den ausgewählten Paketpfad. „Reload Assets“ startet das Spiel wieder mit den Fixes. [Mod-Laden und Neustart](docs/Game_Build_And_Local_Mods.md).
-- **Multiplayer-Spielstände.** Beim Laden eines Spielstands mit fehlenden Mitspielern kann ein vorzeitiger Modwechsel das Lobbyfenster zerstören und beim Zurücksetzen einen Absturz auslösen. Der experimentelle Fix verschiebt den Modwechsel bis nach der Teilnehmerprüfung. [Geprüfte Ablehnungspfade](docs/SetupWin_Fix_Contract.md).
-- **Multiplayer-Zeitmessung.** Nach rund 49,7 Tagen Windows-Laufzeit kann der 32-Bit-Zähler überlaufen. RoNFixes korrigiert die betroffenen Vergleiche für Heartbeats und Spieler-Timeouts. [Netzwerk-Zeitstempel](docs/Multiplayer_Release_0.1.1.md).
-- **Kamera.** Die vorhandene weiter herausgezoomte Kamerastufe ist in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).
+The standard profile also unlocks the existing farther camera zoom step in all game modes. [Camera and game compatibility](docs/Game_Build_And_Local_Mods.md#english).
 
-Weitere Korrekturen sind im Quellstand enthalten und lassen sich über die INI zuschalten.
+**Optional fixes**
 
-- **Schadensberechnung.** Beim frühen Nachladen von Moddateien können Barks und Triremen mit einem falschen Zeitalter in die Schadensmatrix eingehen. Bei Objektmasken kann ein fehlendes Trennzeichen im Schlüssel dazu führen, dass Klassenmultiplikatoren auf neutrale 100 % fallen. [Bark und Trireme](src/fixes/bark_trireme_damage/README.md) · [Objektmasken](src/fixes/object_mask_damage/README.md).
-- **Multiplayer-Lobbys, Beitritt und Spielstart.** Die Fixes decken unter anderem fehlgeschlagene Lobby-Erstellungen ohne Fehlermeldung, hängen gebliebene Startvorgänge, veraltete Rückmeldungen nach Abbruch oder Wiederbeitritt und fehlerhafte Hostrollen ab. [Lobby-Sitzungen](docs/Multiplayer_Sessions.md) · [Lobby-Lebensdauer](docs/Multiplayer_Lifecycle.md).
-- **Multiplayer-Spielerliste und Lobby-Einstellungen.** Die Fixes korrigieren unter anderem unvollständig übernommene Mitglieder-Updates, falsch zugeordnete Austritte und Timeouts, Bereit-Klicks ohne zugeordneten Spielerplatz und verlorene Änderungen im Lobbyfenster. [Spielerliste](docs/Multiplayer_Roster.md) · [Änderungen übernehmen](docs/Multiplayer_Apply_Fix.md).
-- **Multiplayer-Suche, Einladungen und Nachrichten.** Die Fixes behandeln unter anderem als Erfolg gemeldete Suchfehler, verlorene Einladungen bei unvollständiger Spielerliste sowie Fehler beim Übertragen von Namen und Mod- oder Szenariobeschreibungen. [Suche und Texttransport](docs/Multiplayer_Codec_Search.md).
-- **Multiplayer-Netzwerk und Fehlerbereinigung.** Die Fixes verhindern unter anderem, dass verspätete Rückrufe eine neuere Verbindung stören oder ein voller Spielerbestand über seine acht Plätze hinaus beschrieben wird. Sie korrigieren auch die Bereinigung von Rückruf- und Nachrichtendaten bei Fehlern. [Netzschicht und Rückrufe](docs/Fix_Catalog.md#netzschicht-rückrufe-und-nachrichten).
+- **Damage modifiers.** Fixes the wrong age assigned to Barks and Triremes when mod assets reload early, and restores class damage modifiers whose malformed lookup keys caused the game to use 100%. [Barks and Triremes](src/fixes/bark_trireme_damage/README.md#english) · [Object masks](src/fixes/object_mask_damage/README.md#english).
+- **Multiplayer lobbies and connections.** Handles specific failures when creating, joining, rejoining or starting a lobby, including silent creation failures, stuck starts, stale callbacks and incorrect host roles. [Lobby sessions](docs/Multiplayer_Sessions.md#english) · [Lobby lifecycle](docs/Multiplayer_Lifecycle.md#english).
+- **Player lists and lobby settings.** Handles incomplete member updates, misassigned departures and timeouts, Ready clicks without a local player slot and dropped settings changes. [Player lists](docs/Multiplayer_Roster.md#english) · [Apply changes](docs/Multiplayer_Apply_Fix.md#english).
+- **Search, invitations and messages.** Handles search errors reported as successes, invitations lost while the roster is incomplete, and errors when transferring names and mod or scenario descriptions. [Search and text transport](docs/Multiplayer_Codec_Search.md#english).
 
-Die optionalen Multiplayer-Fixes haben je nach Modul unterschiedliche Teststände. Der [Fix-Katalog](docs/Fix_Catalog.md) nennt die Schalter und Abhängigkeiten. Die [Laufzeitnachweise](docs/Multiplayer_Test_Evidence.md) dokumentieren die geprüften Abläufe.
+Test coverage varies by optional multiplayer fix. The [fix catalog](docs/Fix_Catalog.md#english) lists each option and its dependencies. The [multiplayer test report](docs/Multiplayer_Test_Evidence.md#english) records the cases tested in-game and offline.
 
-## Bauen und prüfen
+## Start on Windows
 
-Voraussetzungen sind Visual Studio 2022 Build Tools mit x86-C++-Werkzeugen und Windows-SDK, CMake ab 3.28 und Git zum Abruf der festgeschriebenen Abhängigkeiten. In einem Checkout unter Windows:
+Open Steam and sign in. Run the portable Windows starter if you use the prebuilt package. For a build installed from source, give the launcher the path to your June 2024 game executable.
 
-```powershell
-cmake --preset windows-x86
-cmake --build --preset windows-x86
-ctest --preset windows-x86
-cmake --install build/windows-x86 --config RelWithDebInfo --prefix out/experimental
-```
+~~~powershell
+.\RoNFixesLauncher.exe --game "D:\Games\Rise of Nations\riseofnations.exe"
+~~~
 
-Der Standard-Build und die Standardtests benötigen keine Spieldateien. Für zusätzliche Prüfungen kann die eigene Installation bei der Konfiguration über `-DRONFIXES_GAME_DIR="D:/Spiele/Rise of Nations"` angegeben werden. Einzelne Forschungs-Fixtures sind zusätzlich über einen separat vorliegenden Testdatenordner verfügbar. [Prüfprofile und Grenzen](docs/Validation.md) · [Festgeschriebene Abhängigkeiten](third_party/Versions.md).
+The standalone launcher reads `RoNFixes.ini` from its own directory by default. Change the switches under `[fixes]` and restart through the launcher. Use `--config` to select another profile. The normal Steam Play button starts the unpatched game. [Standard profile](config/RoNFixes.ini) · [Launcher options and logs](docs/Build_and_Packaging.md#launcher-options).
 
-Die Windows-Binärdateien liegen unter `build/windows-x86/bin/RelWithDebInfo`. Das Installationskommando legt DLL, Launcher, Standard-INI und Dokumentation im gewählten Ausgabeverzeichnis ab. Es schreibt nicht in die Spielinstallation.
+For Linux, use the [Steam and Proton guide](docs/Linux_Steam_Proton.md#english).
+
+## Build or reuse a fix
+
+The [build and packaging guide](docs/Build_and_Packaging.md#english) covers the Win32 build, offline tests and portable packages. The [fix catalog](docs/Fix_Catalog.md#english) links to the module source and its test evidence. For porting a module, see the [hook and rollback contracts](docs/Architecture.md#english).
+
+RoNFixes is released under the [MIT License](LICENSE). Dependencies retain their own licenses. [Dependency versions and licenses](third_party/Versions.md#english).
+
+## Credits
+
+Thanks to everyone whose reports, research and tests contributed to RoNFixes.
+
+- **MHLoppy (Community Balance/Bugfix Patch)** documented the Bark and Trireme bug and its workaround, compared damage matrices, identified the missing separator in object-mask keys, and documented mod loading and disabling issues. [Bark and Trireme report](https://mhloppy.com/2021/10/ron-most-absurd-bug-bark-trireme-damage/) · [XML workaround](https://mhloppy.com/2021/10/ron-fix-bark-trireme-damage-oos-bug/) · [Damage matrix](https://mhloppy.com/2021/07/ron-extract-damage-modifiers-matrix-table/) · [Object-mask analysis](https://mhloppy.com/2026/10/ron-ee-balance-bug-fix/) · [Mod Manager](https://mhloppy.com/2020/05/ron-workaround-limitations-bug-mod-manager/) · [CBP development notes](https://steamcommunity.com/workshop/filedetails/discussion/2287791153/2971776551518918150/).
+- **mjn33** published the generator for the XML object-mask workaround, which provided a comparison for this investigation. [Workaround and source code](https://github.com/mjn33/ron-objmask-workaround).
+- **motter28218** and **Vanshilar** contributed to the CBP damage analysis. The CBP team credits motter28218's sorted `balance.xml` with helping identify the object-mask bug and Vanshilar's damage spreadsheet with helping cross-check tests. [CBP credits](https://steamcommunity.com/workshop/filedetails/discussion/2287791153/2971776551518918150/).
+- **Tark** and **O\`Bomb Yo\`Momma** reported issues with assets still loading from disabled mods and with missing graphics. [Rise of Humankind troubleshooting](https://steamcommunity.com/workshop/filedetails/discussion/2613116925/2959418287754432022/).
+- **The players who reported bugs and helped test** provided reproducible steps for lobby, rejoin and save-loading problems.
+
+---
+
+<a name="deutsch"></a>
+
+# RoNFixes
+
+RoNFixes korrigiert Fehler in **Rise of Nations: Extended Edition**, Steam-Build **14787288** (Juni 2024). Du brauchst eine lokale Installation dieses Builds. Starte das Spiel über RoNFixes, um die Fixes zu laden.
+
+## Welche Bugs behebt RoNFixes?
+
+**In der Standardkonfiguration aktiv**
+
+- **Lokale Mods und Solo-Skripte.** Deaktivierte lokale Mods können beim Spielstart Menüdateien und Grafiken laden. Separat ausgewählte Solo-Skripte können scheitern, wenn das Spiel im falschen Ordner sucht. RoNFixes übernimmt den gespeicherten Modstatus vor dem Menü und lädt das Skript aus dem ausgewählten Paket. „Reload Assets“ startet das Spiel erneut mit den Fixes. [Mod-Laden und Neustart](docs/Game_Build_And_Local_Mods.md#deutsch).
+- **Multiplayer-Spielstände.** Beim Laden eines Spielstands mit fehlenden Mitspielern kann ein vorzeitiger Modwechsel das Lobbyfenster zerstören und beim Zurücksetzen einen Absturz auslösen. Der experimentelle Fix verschiebt den Modwechsel bis nach der Teilnehmerprüfung. [Geprüfte Ablehnungspfade](docs/SetupWin_Fix_Contract.md#deutsch).
+- **Multiplayer-Zeitmessung.** Heartbeat- und Timeout-Prüfungen berücksichtigen, dass der 32-Bit-Zähler nach rund 49,7 Tagen Windows-Laufzeit überläuft.
+
+In der Standardkonfiguration ist außerdem die vorhandene weitere Kamerastufe in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).
+
+**Optional zuschaltbar**
+
+- **Schadensberechnung.** Korrigiert das falsche Zeitalter von Barks und Triremen beim frühen Nachladen von Moddateien. Stellt außerdem Klassenmultiplikatoren wieder her, die durch fehlerhafte Objektmasken-Schlüssel auf 100 % fielen. [Barks und Triremen](src/fixes/bark_trireme_damage/README.md#deutsch) · [Objektmasken](src/fixes/object_mask_damage/README.md#deutsch).
+- **Multiplayer-Lobbys und Verbindungen.** Behandelt konkrete Fehler beim Erstellen, Beitreten, Wiederbeitreten und Starten einer Lobby, darunter stille Erstellungsfehler, hängende Starts, verspätete Rückrufe und fehlerhafte Hostrollen. [Lobby-Sitzungen](docs/Multiplayer_Sessions.md#deutsch) · [Lobby-Lebensdauer](docs/Multiplayer_Lifecycle.md#deutsch).
+- **Spielerlisten und Lobby-Einstellungen.** Behandelt unvollständige Mitglieder-Updates, falsch zugeordnete Austritte und Timeouts, Bereit-Klicks ohne lokalen Spielerplatz und verlorene Einstellungsänderungen. [Spielerlisten](docs/Multiplayer_Roster.md#deutsch) · [Änderungen übernehmen](docs/Multiplayer_Apply_Fix.md#deutsch).
+- **Suche, Einladungen und Nachrichten.** Behandelt als Erfolg gemeldete Suchfehler, verlorene Einladungen bei unvollständiger Spielerliste sowie Übertragungsfehler bei Namen und Mod- oder Szenariobeschreibungen. [Suche und Texttransport](docs/Multiplayer_Codec_Search.md#deutsch).
+
+Der Teststand der optionalen Multiplayer-Fixes variiert. Der [Fix-Katalog](docs/Fix_Catalog.md#deutsch) listet die Schalter und Abhängigkeiten. Die [Testnachweise](docs/Multiplayer_Test_Evidence.md#deutsch) dokumentieren die geprüften Abläufe im Spiel und offline.
 
 ## Windows starten
 
-Steam starten und anmelden. Aus dem bereitgestellten oder selbst installierten RoNFixes-Verzeichnis:
+Öffne Steam und melde dich an. Für das fertige Windows-Paket öffnest du den portablen Starter. Beim selbst installierten Build gibst du dem Launcher den Pfad zur Spiel-EXE vom Juni 2024.
 
-```powershell
+~~~powershell
 .\RoNFixesLauncher.exe --game "D:\Spiele\Rise of Nations\riseofnations.exe"
-```
+~~~
 
-Mit `--dll`, `--config` und `--log` lassen sich DLL, INI und Logdatei explizit wählen. Ohne Angaben verwendet der Starter die DLL und INI neben der Launcher-EXE und schreibt nach `logs/RoNFixes.log`. Er gibt den von ihm gestarteten Prozess erst nach Prüfung der Spielidentität und erfolgreicher Initialisierung frei.
+Der eigenständige Launcher liest standardmäßig die `RoNFixes.ini` aus seinem eigenen Ordner. Ändere die Schalter unter `[fixes]` und starte das Spiel über den Launcher neu. Mit `--config` wählst du ein anderes Profil. Über die normale Steam-Schaltfläche startest du das ungepatchte Spiel. [Standardprofil](config/RoNFixes.ini) · [Launcher-Optionen und Logs](docs/Build_and_Packaging.md#launcher-optionen).
 
-## Steam und Proton
+Unter Linux folge der [Anleitung für Steam und Proton](docs/Linux_Steam_Proton.md#deutsch).
 
-Die Windows-Dateien sind für die Ausführung unter Proton vorgesehen. Der Wrapper erhält Steams vorhandenes Proton-Präfix, Spielargumente und Arbeitsverzeichnis. Die Möglichkeit, eine Test-Fixture unter diesem Präfix zu starten, ist vom tatsächlichen Lobby- und Spieltest unter Proton zu unterscheiden. [Linux-Start und Fehlerdiagnose](docs/Linux_Steam_Proton.md) · [Proton-Infrastrukturtest](docs/Validation.md#proton-infrastrukturtest).
+## Selbst bauen oder einen Fix übernehmen
 
-## Portable Release-Pakete bauen
+Die [Build- und Paketanleitung](docs/Build_and_Packaging.md#deutsch) erklärt den Win32-Build, die Offline-Tests und die portablen Pakete. Der [Fix-Katalog](docs/Fix_Catalog.md#deutsch) führt zum Modulcode und zu den Testnachweisen. Für eine Portierung beschreiben die [Entwicklerhinweise](docs/Architecture.md#deutsch) die Hook-Anforderungen und das sichere Rückgängigmachen.
 
-Nach dem oben gezeigten CMake-Installationsschritt lassen sich die Windows- und Linux-Pakete aus demselben Stand erzeugen. Dafür werden Python und Go ab 1.24 benötigt. In PowerShell vom Repo-Stamm aus:
-
-```powershell
-Push-Location scripts/proton
-try {
-    $env:GOOS = 'linux'
-    $env:GOARCH = 'amd64'
-    $env:CGO_ENABLED = '0'
-    go build -trimpath -buildvcs=false -o ../../out/Start-RoNFixes .
-} finally {
-    Pop-Location
-}
-python scripts/package_multiplayer_release.py --install-directory out/experimental --version 0.2.0 --linux-starter out/Start-RoNFixes --go-root (go env GOROOT)
-```
-
-Die Beispielversion kann beim Paketieren ersetzt werden. Das Skript schreibt beide Pakete mit Prüfsummen in einen neuen Ordner unter `out/`. Optional wählt `--config` ein anderes Startprofil.
-
-## Fixes konfigurieren
-
-`RoNFixes.ini` enthält die Schalter unter `[fixes]`. Der [Katalog](docs/Fix_Catalog.md) dokumentiert Parser-Defaults, Schalter im ausgelieferten Profil und Abhängigkeiten. Nach einer Änderung das Spiel über den Launcher neu starten.
-
-- **Lokale Mods.** Das ausgelieferte Profil berücksichtigt den gespeicherten Modstatus vor den ersten Menüressourcen und behält für separat ausgewählte lokale Solo-Skripte den Paketpfad. „Reload Assets“ wird auch im Nachfolgeprozess über den Bootstrap geführt. [Verträge und Windows-Spieltest](docs/Game_Build_And_Local_Mods.md).
-- **Schadensmatrix.** `bark_trireme_damage=true` korrigiert das beim ersten Nachladen berechnete Alter der beiden Vanilla-Schiffe. `object_mask_damage=true` stellt die Objektmasken-Schlüssel aus `balance.xml` wieder her. Beide sind separat einstellbar. [Bark und Trireme](src/fixes/bark_trireme_damage/README.md) · [Objektmasken](src/fixes/object_mask_damage/README.md).
-- **Experimenteller Spielstand-Fix.** `setupwin_save_load` verzögert den Modwechsel bis nach der Teilnehmerprüfung. Die getesteten nativen Ablehnungen erreichen Dialog und Reset. Akzeptiertes Multiplayer-Laden erfordert einen eigenen Test. [Fix-Vertrag](docs/SetupWin_Fix_Contract.md).
-- **Multiplayer.** Der [Katalog](docs/Fix_Catalog.md#multiplayer-lobby-und-verbindungszustand) führt zu den optionalen Lobby-, Netzwerk- und Besitzkorrekturen. Das eigenständige Diagnoseprofil protokolliert Erstellen, Beitreten, Austritt und Rückrufstatus. [Diagnose](docs/Multiplayer_Diagnostics.md) · [Laufzeitnachweise](docs/Multiplayer_Test_Evidence.md).
-
-## Für Modder
-
-Der Projektcode steht unter der [MIT-Lizenz](LICENSE). Die verwendeten Bibliotheken behalten ihre jeweiligen Lizenzen.
-
-Der [Erweiterungsvertrag](docs/Architecture.md) beschreibt den Bootstrap, die Buildprüfung, Hook-Installation und Rücknahme. Bei einer Übernahme zuerst den Vertrag des jeweiligen Moduls einschließlich seiner Testgrenzen lesen. Die [Release-Hinweise für 0.1.1](docs/Multiplayer_Release_0.1.1.md) und [0.1.0](docs/Multiplayer_Release_0.1.0.md) dokumentieren frühere Paketstände.
+RoNFixes steht unter der [MIT-Lizenz](LICENSE). Die verwendeten Bibliotheken behalten ihre jeweiligen Lizenzen. [Versionen und Lizenzen der Abhängigkeiten](third_party/Versions.md#deutsch).
 
 ## Credits
 
 Danke an alle, deren Fehlerberichte, Untersuchungen und Tests in RoNFixes eingeflossen sind.
 
-- **MHLoppy (Community Balance/Bugfix Patch)** für die Berichte zum Ladefehler bei Bark und Trireme, den Vergleich der Schadensmatrizen, die Analyse des fehlenden Trennzeichens in Objektmasken-Schlüsseln und die Dokumentation der Fehler beim Laden und Deaktivieren von Mods. [Bark-/Trireme-Bericht](https://mhloppy.com/2021/10/ron-most-absurd-bug-bark-trireme-damage/) · [XML-Workaround](https://mhloppy.com/2021/10/ron-fix-bark-trireme-damage-oos-bug/) · [Schadensmatrix](https://mhloppy.com/2021/07/ron-extract-damage-modifiers-matrix-table/) · [Objektmasken-Analyse](https://mhloppy.com/2026/10/ron-ee-balance-bug-fix/) · [Mod Manager](https://mhloppy.com/2020/05/ron-workaround-limitations-bug-mod-manager/) · [CBP-Entwicklungsnotizen](https://steamcommunity.com/workshop/filedetails/discussion/2287791153/2971776551518918150/).
-- **mjn33** für den veröffentlichten Generator, der die betroffenen Objektmasken-Faktoren als direkte Werte in der XML-Schadensmatrix abbildet. Der Generator diente als Vergleich für die Untersuchung des Objektmasken-Fixes. [Objektmasken-Workaround](https://github.com/mjn33/ron-objmask-workaround).
-- **motter28218** und **Vanshilar** für die Vorarbeit zur CBP-Schadensanalyse. Laut den CBP-Credits half motter28218s sortierte `balance.xml` beim Eingrenzen des Objektmaskenfehlers. Vanshilars Schadensübersicht half beim Gegenprüfen der Ergebnisse. [CBP-Credits](https://steamcommunity.com/workshop/filedetails/discussion/2287791153/2971776551518918150/).
-- **Tark** und **O\`Bomb Yo\`Momma** für die Workshop-Hinweise zu Dateien, die bei deaktivierten Mods weiter geladen werden, und zu fehlenden Grafikressourcen. [Rise of Humankind – Fehlerbehebung](https://steamcommunity.com/workshop/filedetails/discussion/2613116925/2959418287754432022/).
-- **Allen Spielerinnen und Spielern, die Fehler gemeldet und Testläufe begleitet haben**, danken wir für die reproduzierbaren Abläufe rund um Multiplayer-Lobbys, Wiederbeitritte und das Laden von Spielständen.
+- **MHLoppy (Community Balance/Bugfix Patch)** dokumentierte den Fehler bei Barks und Triremen samt Workaround, verglich die Schadensmatrizen, identifizierte das fehlende Trennzeichen in Objektmasken-Schlüsseln und beschrieb Fehler beim Laden und Deaktivieren von Mods. [Bark-/Trireme-Bericht](https://mhloppy.com/2021/10/ron-most-absurd-bug-bark-trireme-damage/) · [XML-Workaround](https://mhloppy.com/2021/10/ron-fix-bark-trireme-damage-oos-bug/) · [Schadensmatrix](https://mhloppy.com/2021/07/ron-extract-damage-modifiers-matrix-table/) · [Objektmasken-Analyse](https://mhloppy.com/2026/10/ron-ee-balance-bug-fix/) · [Mod Manager](https://mhloppy.com/2020/05/ron-workaround-limitations-bug-mod-manager/) · [CBP-Entwicklungsnotizen](https://steamcommunity.com/workshop/filedetails/discussion/2287791153/2971776551518918150/).
+- **mjn33** veröffentlichte den Generator für den XML-Workaround zu Objektmasken. Er diente als Vergleich für die Untersuchung. [Workaround und Quellcode](https://github.com/mjn33/ron-objmask-workaround).
+- **motter28218** und **Vanshilar** leisteten Vorarbeit für die CBP-Schadensanalyse. Laut den CBP-Credits half motter28218s sortierte `balance.xml` beim Eingrenzen des Objektmaskenfehlers und Vanshilars Schadensübersicht beim Gegenprüfen der Tests. [CBP-Credits](https://steamcommunity.com/workshop/filedetails/discussion/2287791153/2971776551518918150/).
+- **Tark** und **O\`Bomb Yo\`Momma** meldeten Probleme mit Dateien aus deaktivierten Mods und fehlenden Grafikressourcen. [Rise of Humankind – Fehlerbehebung](https://steamcommunity.com/workshop/filedetails/discussion/2613116925/2959418287754432022/).
+- **Allen Spielerinnen und Spielern, die Fehler gemeldet und Testläufe begleitet haben**, danken wir für reproduzierbare Abläufe rund um Multiplayer-Lobbys, Wiederbeitritte und das Laden von Spielständen.

@@ -1,3 +1,47 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Multiplayer sessions in RoNFixes
+
+These fixes target the identity-verified x86 baseline of the June 2024 edition, Steam build `14787288`. The [architecture](Architecture.md#english) describes the bootstrap. The [fix catalog](Fix_Catalog.md#english) lists the switches and dependencies. When porting, match each RVA to its file in the [build and module checks](Game_Build_And_Local_Mods.md#english).
+
+## Starting, canceling and checking the connection
+
+- `multiplayer_start_attempt` tracks a separate identity for each start or cancel attempt. It registers the root before the native call because a lock that remains unchanged, invalid input or a synchronous SDK rejection can deliver a result during the call. The native callback copy inherits the ticket. The outer dispatcher checks the ticket before changing its state. The inner callback claims the one allowed delivery. A new attempt, matching Leave, Stop or destruction of the setup window invalidates old tickets. If the attempt is unobserved, the original error or success path runs. If bookkeeping throws, the thread guard sets the failure state under its lock before another callback can reach the registry. [Start adapter fixture](../tests/start_adapter_tests.cpp) · [Implementation](../src/fixes/multiplayer_start_attempt/native.cpp).
+- `multiplayer_connection_deadline` uses the installed start observer for the matching service, lobby ID and setup window. The validation frame belongs to the current synchronous modal call. The delayed native timeout writer must therefore avoid reading a saved window pointer. If a live modal is interrupted, recovery may cancel only that window's verified Ready and countdown timers. Native timers may deliver other callbacks in the meantime, so recovery validates the association again after every native callout. This hook plan includes `multiplayer_ready_slot_guard`. [Hook plan and modal boundaries](../src/fixes/multiplayer_connection_deadline/module.cpp) · [Recovery](../src/fixes/multiplayer_connection_deadline/ready_cancel.cpp) · [Timer reentrancy fixture](../tests/connection_deadline_tests.cpp).
+- `multiplayer_lock_order` forwards a validated lock request through the existing native submission path. The shortcut for an unchanged cache value can miss a request already queued in the SDK for the opposite state in the same lobby. The hook is in `CrossplayProxy.dll`. The queue behavior was checked in `PlayFabMultiplayerWin.dll` as well. The RoNFixes integration requires `multiplayer_start_attempt`. [Hook](../src/fixes/multiplayer_lock_order/module.cpp) · [Queue fixture](../tests/lock_order_tests.cpp).
+- As a standalone EXE hook, `multiplayer_ready_slot_guard` guards only the branch taken when the local slot lookup fails. At this hook site a negative control index requests a change to the local Ready value. In that case the hook continues to the original epilogue. Positive control IDs follow their usual path. [Hook](../src/fixes/multiplayer_ready_slot_guard/module.cpp) · [Ready fixture](../tests/ready_slot_guard_tests.cpp).
+
+## Lobby admission and publication
+
+- `multiplayer_lobby_admission` acts only when a native cache update fails inside an otherwise successful game join event whose callback, generation, handle, context and member all match. The check covers the SDK event and dispatcher status. The chat join, separate Create and Leave paths, and shared dispatcher retain their own responsibilities. The join return hook at `proxy+0x3313C` runs `multiplayer_update_completion` before the admission observer. The external error handler runs only after a one-time claim. Any prior memory or lock failure lets the original cache error propagate. After the claim the handler may throw or end the session, which is its own exception boundary. A subsequent Leave is issued only for a still-current generation and only if the error handler has issued no matching request. [Composition](../src/fixes/multiplayer_lobby_admission/composition.cpp) · [Cache boundary](../src/fixes/multiplayer_lobby_admission/completion_boundary.cpp) · [Join recovery fixture](../tests/admission_native_recovery_tests.cpp).
+- `multiplayer_update_completion` tracks separate epochs for the observed `QlocPFMultiplayer` instance and its own lobby. A new lobby or a destroyed object invalidates old ticket results even if an address is reused. Successful results wait up to 15 seconds for confirmed publication in the local member cache. Failures are delivered without a member cache lookup. The observer owns a native callback copy constructed and disposed of through the corresponding original functions. SDK event pointers and member nodes are valid only during the native call. Disposal and invocation of the result handler occur outside state management. With `multiplayer_event_batch` enabled, a single composed hook owns the shared pump entry. [Controller and binding](../src/fixes/multiplayer_update_completion/) · [Update completion fixtures](../tests).
+- `multiplayer_saved_transition` checks after the single original cache refresh whether the updated owner ID makes the local player a client. Only that case permits native removal of the member JSON data. A missing or unreadable identity does not qualify. Client, host and chat retain separate paths. Save synchronization is outside the scope of this fix. [Hook and additional guards](../src/fixes/multiplayer_saved_transition/module.cpp) · [Saved-game transition fixture](../tests/saved_transition_tests.cpp).
+
+## Rejoining, reset and the interface
+
+- `multiplayer_rejoin_guard` shares connection-bound tickets among native retry, result and flush captures. Copies share the ticket for the same one-time delivery. A confirmed follow-up callback gets a new ticket. Reset, destruction and Stop run through observers shared with `multiplayer_lifecycle`. On the first callback, tracking atomically binds an owner thread before allocating registry storage. Only that thread may access the registry and client pins. If a reset reenters during the native flush, the normal cleanup of the local copy finishes before the old call ends. The new packet queue belongs to the new connection. [Integration](../src/fixes/multiplayer_rejoin_guard/module.cpp) · [Rejoin fixtures](../tests/rejoin_hook_tests.cpp).
+- `multiplayer_apply` uses the original epilogue when other changes remain pending after clearing a marker. Install the hook together with the check of that epilogue. [Contract and regression test](Multiplayer_Apply_Fix.md#english).
+- `multiplayer_lobby_initialization` sets the update byte only in the base constructor, immediately before its native `wipe_data` call site. A second checksum over the relocation-normalized native wipe function body verifies the assumption that it leaves the byte untouched. Keep the write at the constructor site when porting. [Hook and byte guards](../src/fixes/multiplayer_lobby_initialization/) · [Constructor fixture](../tests/lobby_initialization_tests.cpp).
+- `multiplayer_pump_counter` restores the depth from entry to the current native `NetDaemon::process_all` call after a C++ exception and rethrows the same exception. Each nested call has its own entry value. A normal native return handles its own counter adjustment. [Hook](../src/fixes/multiplayer_pump_counter/module.cpp) · [Pump fixture](../tests/pump_counter_tests.cpp).
+
+## Regression tests for ports
+
+From `RoNFixes`, after a RelWithDebInfo Win32 build, select the relevant groups.
+
+```powershell
+ctest --preset windows-x86 -R 'multiplayer_(start_(adapter|lifecycle)|connection_deadline|lock_order|ready_slot_guard|update_(policy|owner|queue|epoch|clear_bridge|bindings|native_adapter|controller|native_access|observer|lifetime|completion)|admission_|saved_transition|rejoin_|apply_logic|lobby_initialization|pump_exception_counter)'
+```
+
+The join recovery fixture checks three failures during notification preparation and verifies that the original native cache error still propagates. The `multiplayer_rejoin_first_owner` test pauses the first tracking allocation while a competing callback enters. The rejoin hook fixtures also check stale and native results, reused client addresses after reset and cleanup of local resources. See the individual test reports for each fixture's boundaries. [Join recovery test](../tests/admission_native_recovery_tests.cpp) · [Rejoin hook test](../tests/rejoin_hook_tests.cpp).
+
+Local SDK adapters and copies of native code paths leave live service ordering, map startup and a full network interruption untested. The [two-PC lobby test](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby) applies to that package and the lobby behaviors observed. The confirmed owner change during connection is documented separately and handled by `multiplayer_host_roles`. [Two-PC lobby](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby).
+
+---
+
+<a name="deutsch"></a>
+
 # Multiplayer-Sitzungen in RoNFixes
 
 Die folgenden Fixes gelten für die identitätsgeprüfte x86-Baseline von EE Juni 2024, Steam-Build `14787288`. Die [Architektur](Architecture.md) beschreibt den Bootstrap. Der [Fix-Katalog](Fix_Catalog.md) führt die Schalter und ihre Abhängigkeiten auf. In einem Nachbau gehört jeder RVA zur jeweiligen Datei aus dem [Build und Modulpruefung](Game_Build_And_Local_Mods.md).

@@ -1,3 +1,42 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Multiplayer roster, endpoints and timeouts
+
+These addresses refer to the verified June 2024 edition, Steam build `14787288`. `net` refers to `CrossplayNetLib.dll`, `proxy` to `CrossplayProxy.dll` and `rise` to the game EXE. Check each module's SHA-256, PE32, CodeView GUID and Age against the [build and module checks](Game_Build_And_Local_Mods.md#english). Use each hook contract to check the complete hook bytes. An RVA is the offset from a loaded module's base address.
+
+## Admission, host roles and departures
+
+| Fix and address | Porting contract | Evidence |
+| --- | --- | --- |
+| `multiplayer_capacity`, `net+0x18E71` | The native duplicate check and release of its temporary ID have finished. A roster count of 8 or an invalid unsigned count takes the native cleanup path before allocation. When there is capacity, the adapter executes the displaced `push 0xB0`. Lobby recovery is outside the scope of this capacity check. | [Capacity fixture](../tests/capacity_tests.cpp), `multiplayer_capacity` |
+| `multiplayer_join_lifetime`, four `net` CALLs beginning at `0x18FC9` | The wrapper reconstructs the original return address for each displaced CALL. On a copy exception it destroys the unpublished player from the single-element allocation using the matching native destructor, then propagates the same exception. Each wrapper needs the matching field offset within the player object. | [Multiplayer fixtures](Multiplayer_Test_Evidence.md#native-multiplayer-fixtures), `multiplayer_host_roles_exceptions` |
+| `multiplayer_host_roles`, `net` and `rise` | Changes reach the roster entries once the published host appears in that roster. The local role is set as soon as the local player is identified. The EXE publisher announces the role change before copying the new owner data. The staging hook checks the precise join continuation. Port the game and NetLib changes together if you need the full role contract. | [Two-PC lobby](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby), `multiplayer_host_roles`, `multiplayer_host_roles_arrival`, `multiplayer_host_roles_full_join`, `multiplayer_host_roles_migration` |
+| `multiplayer_departure_identity`, `net+0x19C42` | Borrows the sender ID already owned by the handler. After logging, the hook looks up the current roster identity again and passes the player or null to native teardown. The adapter borrows the ID only for the lookup and does not pass it as an owning by-value argument. | [Departure fixture](../tests/departure_identity_tests.cpp), `multiplayer_departure_identity` |
+| `multiplayer_endpoint_identity`, `proxy+0x27EA6` | Compares the key lookup result with the endpoint identity from the specific destruction event. When skipping a stale result, it destroys only the lookup string created at that point. The original path handles a missing key or the current endpoint. | [Endpoint fixture](../tests/endpoint_identity_tests.cpp), `multiplayer_endpoint_identity` |
+
+## Member updates and cached roster
+
+| Fix and address | Porting contract | Evidence |
+| --- | --- | --- |
+| `multiplayer_member_batch`, `proxy+0xEA55` | The loop adapter reuses the existing stack frame and the same temporary `MemberDTO` storage for each member. The exception-handling state byte is 2 during the native handoff and 1 before native cleanup. Cleanup finishes for each item before the next item starts. Subsequent settings processing stays in the original continuation. | [Hook contract](Multiplayer_Member_Batch_Fix.md#english) and [3/4-player fixtures](Multiplayer_Test_Evidence.md#native-multiplayer-fixtures), `multiplayer_member_batch`, `multiplayer_member_batch_unwind` |
+| `multiplayer_member_removed`, `proxy+0x38EDD` | Compares the borrowed SDK ID and type fields by value. The game still owns both cleanup branches. The pointers are valid only during the callback. | [Callback adapter](../src/fixes/multiplayer_member_removed/module.cpp), `multiplayer_member_removed_identity` |
+| `multiplayer_cache_replay`, `net+0x15995` with lifetime hooks | Copies 34 bytes from the queue head before the native handoff. Nested calls for the same instance use a per-thread stack. Disconnect, construction, destruction and external array modifications invalidate pending removals. Port the replay step and its observers together. | [Cache and reset fixture](../tests/cache_replay_tests.cpp), `multiplayer_cache_replay` |
+| `multiplayer_cache_session_reset`, `net+0x15DCB` | Clears the cached roster after a successful disconnect and retains the array capacity. Requires `multiplayer_cache_replay` so that, during reentry, the clear operation leaves any newer session data intact. | [Cache and reset fixture](../tests/cache_replay_tests.cpp), `multiplayer_cache_replay` |
+
+## Network timestamps and timeout selection
+
+`multiplayer_tick_wrap` replaces two timer comparisons in the same native flow. The send pulse compares the unsigned elapsed time against the original interval. The peer timeout checks the elapsed time as a signed value so that a pulse deliberately set in the future retains its grace period. The continuations use the original register and stack setup. [NetLib hook](../src/fixes/multiplayer_tick_wrap/module.cpp).
+
+`multiplayer_timeout_identity` owns one stack frame per active call. It copies IDs and last-pulse values from the original candidate list and rechecks the current roster assignment before selection, notification and removal. Detecting reused addresses requires the paired constructor hook. The C++ frame owns the ID copy. The adapter reads a native object only after finding its address again in the current live roster. The timeout still takes effect at the native deadline. With `multiplayer_tick_wrap`, selection and timing are tested separately. [Timeout fixture](../tests/timeout_identity_tests.cpp), `multiplayer_timeout_identity`.
+
+The listed CTests cover isolated cases, including relocated original code and selected failure paths. The [two-PC lobby test](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby) has its own enabled fixes and evidence. When porting, rerun real multi-client, packet-loss and process-boundary tests wherever they apply to the fix.
+
+---
+
+<a name="deutsch"></a>
+
 # Multiplayer-Mitgliederliste, Endpunkte und Zeitüberschreitungen
 
 Die folgenden Adressen gelten für die geprüfte EE Juni 2024, Steam-Build `14787288`. `net` bezeichnet `CrossplayNetLib.dll`, `proxy` bezeichnet `CrossplayProxy.dll` und `rise` die Spiel-EXE. Prüfe für jedes beteiligte Modul SHA-256, PE32, CodeView-GUID und Age anhand der [Build und Modulprüfung](Game_Build_And_Local_Mods.md) und die vollständigen Hook-Bytes anhand der jeweiligen Hook-Anforderung. RVA bezeichnet den Abstand von der geladenen Modulbasis.

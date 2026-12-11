@@ -1,3 +1,35 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Processing batches of lobby member updates (2024)
+
+The fix is implemented, covered by automated tests and disabled by default. A live test with multiple clients is still pending. The existing `out/multiplayer-diagnostics` package predates this fix.
+
+The 2024 CrossplayProxy DLL processes only the first changed member in a `PFLobbyUpdatedStateChange` event. The fix runs the existing member block for every entry, then resumes the original settings, Ready and ELO processing once. The hook leaves the SDK event intact and sends no extra lobby notifications.
+
+To opt in, use a dedicated RoNFixes configuration.
+
+    [fixes]
+    setupwin_save_load=false
+    multiplayer_diagnostics=true
+    multiplayer_apply=false
+    multiplayer_member_batch=true
+
+This option is available in newly built RoNFixes binaries. The original `mpdiag2` DLL predates it. To disable the fix, set `multiplayer_member_batch=false` and restart the game. Restarting is required to unload the fix.
+
+The runtime checks the full SHA-256, GUID and Age of the supported 2024 EXE and matching CrossplayProxy DLL. It validates every byte in the replaced block before installing the hook. It checks the diagnostic and fix hooks together for overlaps and rolls back any hooks already installed if an error occurs.
+
+The 576 original-code and hooked cases cover 0 to 8 members, eight orderings and four combinations of changes to private and search attributes. They execute the original selection block and the original Ready/ELO decision block. Test stubs stand in for the SDK, containers and the Ready/ELO effects themselves. Thirty-two exception injection cases use the original exception handling frame and unwind data. Exceptions from Get/Add propagate and already constructed objects are cleaned up. All ten tests in that suite passed.
+
+Testing has yet to establish whether this fix resolves the F3/C9 failure to recreate a lobby. The outer handler's use of the first member for local-versus-remote classification and other multiplayer issues are being audited separately. Live tests with several clients, simultaneous changes to settings and Ready, and transitions to a saved-game lobby are still needed.
+
+[Register, stack and ownership contract](Multiplayer_Roster.md#member-updates-and-cached-roster) · [Hook plan](../src/fixes/multiplayer_member_batch/module.cpp).
+
+---
+
+<a name="deutsch"></a>
+
 # Multiplayer Member-Batch-Fix (2024)
 
 Status: implementiert und automatisiert getestet; praktischer Mehrclient-Test ausstehend. Standardmaessig AUS. Das bestehende Paket out/multiplayer-diagnostics wurde nicht veraendert.

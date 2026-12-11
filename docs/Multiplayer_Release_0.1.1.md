@@ -1,3 +1,32 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# RoNFixes Multiplayer 0.1.1
+
+For **Rise of Nations Extended Edition on Steam**, build **14787288**.
+
+## What's new
+
+- **Networking timestamps.** Heartbeat and player-timeout comparisons now use time differences. This handles the 32-bit counter rollover after about 49.7 days of Windows uptime. The timeout remains 20 seconds.
+- **Zoom out farther.** The camera can use one additional existing zoom-out step in every game mode.
+- This release includes the 0.1.0 multiplayer fixes for member updates, **Apply Changes**, lobby handles and the host role on rejoin.
+
+## Starting the game
+
+- **Windows 11.** Double-click `RoNFixes-Multiplayer-0.1.1-Windows11.exe`. The launcher extracts its files to `%LOCALAPPDATA%\RoNFixes\Multiplayer\0.1.1`.
+- **Linux x86‑64 preview.** Extract the archive in your file manager and double-click `Start-RoNFixes`. The launcher uses Proton and the matching runtime from the native Steam installation.
+
+Sign in to Steam and close Rise of Nations if it is already running. **Play** in the Steam library still starts the unpatched game.
+
+## Validation
+
+172 Windows tests and the offline Linux launcher tests passed. The additional zoom step was observed in an isolated solo match against the AI. The new networking comparisons were checked against original code with reproducible timestamps at the rollover boundary. The lobby fixes were verified on two Windows PCs with 0.1.0. A new LAN or online test for the timeout and a Linux launch under Proton remain untested.
+
+---
+
+<a name="deutsch"></a>
+
 # RoNFixes Multiplayer 0.1.1
 
 Für **Rise of Nations Extended Edition auf Steam**, Build **14787288**.

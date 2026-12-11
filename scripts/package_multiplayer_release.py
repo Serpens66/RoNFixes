@@ -151,12 +151,7 @@ def release_files(install, config, version, historical=None):
             "RoNFixesLauncher.exe": (install / "RoNFixesLauncher.exe").read_bytes(),
             "Validation.ini": config.read_bytes(),
         }
-        instructions = (
-            "# RoNFixes for Rise of Nations Extended Edition\r\n\r\n"
-            "Start Steam and run the included starter. Steam build 14787288 is required.\r\n"
-            "On Linux, use a native Steam installation and a local Proton installation.\r\n"
-            "See Linux-Steam-Proton.md for details.\r\n"
-        ).encode("utf-8")
+        instructions = (ROOT / "docs" / "Portable_Release.md").read_bytes()
     else:
         payload = approved_payload(historical)
         instructions = (ROOT / "docs" / "Multiplayer_Release_0.1.1.md").read_bytes()

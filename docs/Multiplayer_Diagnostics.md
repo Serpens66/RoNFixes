@@ -1,3 +1,54 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Host lobby diagnostics for EE 2024
+
+Version 0.2.0-mpdiag2, 2026-10-05. This experimental diagnostics package targets Steam build 14787288 (00.2024.06.2000) and logs lobby creation and departure. This configuration records multiplayer failures for analysis and disables the existing save-load fix.
+
+## Running a test
+
+1. Start Steam and sign in. Close any running instance of the game normally.
+2. Launch the diagnostics profile with the launcher and your verified Steam installation using the command below. The launcher checks the game version.
+3. Reproduce the lobby creation failure. Attempt to create a lobby again in the same game process. If possible, also record a successful creation, then leave and create another lobby.
+4. Close the game normally. Keep both new files from `logs` for analysis, `Multiplayer-<Time>.log` and `Multiplayer-<Time>-bootstrap.txt`. Add a short note describing which attempt failed and what you saw.
+
+From the diagnostics package, run `powershell -NoProfile -File .\Start-MultiplayerDiagnostics.ps1 -Game "D:\Games\Rise of Nations\riseofnations.exe"`.
+
+Each launch writes separate logs. Keep the package outside the game folder. To resume ordinary play, start the game as usual. The main RoNFixes configuration leaves this diagnostics profile off by default.
+
+## Log contents
+
+`READY hooks=14` and `READY proxy_hooks=2` confirm that all instrumentation points were installed. The diagnostics also verify the loaded `CrossplayProxy.dll` using its SHA-256, CodeView GUID and Age. Each `MPDIAG` line includes the event number, monotonic timestamp in milliseconds and thread. The logs capture the start of the UI attempt, LobbyManager creation, rejection due to an existing index, the service call, original service error text, creation completion before and after native cleanup, the Leave call and selected Leave completion paths, and the UI result and return from the modal dialog.
+
+`update_completed` records the dispatcher status and, when an event is present, the original SDK status in `original_result`. `update_version_compare` records `expected_version` and `observed_version`. This preserves network errors the original game may otherwise replace with version error F3. Event and object addresses and lobby handles serve as correlation data for the current process.
+
+Manager addresses, indices, Host/Join/Create/Leave/Update flags and lengths of existing lobby IDs help compare attempts. The logs omit raw lobby IDs, player names, lobby name, password and authentication buffers. The original error text may include a service-supplied lobby identifier. This field is limited to 2048 characters and labeled accordingly.
+
+Late or duplicate callbacks appear as separate events. `attempt` increments only when entering `create_room`. Interpret other events from their own context before associating them with the latest attempt. A missing completion on its own leaves the cause open. Use event numbers together with timestamps to interpret order across threads.
+
+## Validation and open tests
+
+The Win32 build and seven automated tests passed. These included the 14 actual hook sites on a local relocated copy of the EXE, byte mismatch, partial installation and rollback, context preservation, copying the error string, and a live hook on a synthetic test function. These tests did not execute game code. The first diagnostics version captured the reported F3 error followed by C9 in the game. The two new proxy sites still need an in-game test and Proton is untested. Additional tests passed for the two actual proxy sites in a local mapped image, partial installation and rollback, a negative SDK status, mismatched versions and a timeout without a valid event pointer.
+
+The diagnostics observe existing game decisions and native network calls. Synchronous logging can affect timing. Update completion is now also observed inside the proxy. Instrumentation of deeper PlayFab and Party stages is still in progress, as is the wider multiplayer audit.
+
+[Diagnostics module with EXE and proxy hook plan](../src/fixes/multiplayer_diagnostics/module.cpp) · [Diagnostics fixture](../tests/multiplayer_diagnostics_tests.cpp).
+
+## Observing rejoin attempts
+
+The EE 2024 build from 2026-12-10 adds five instrumentation points for staging join, join notification, display, setup entry and host migration. The join notification records the roles from LobbyManager and NetSys, whether the joining player matches the owner and the return address relative to the game EXE. For a relocated call, this value can point to the trampoline outside the EXE. The notification omits player IDs. `joined_user_is_owner` is `1` for a match, `0` for two readable, different IDs, and `unavailable` when data is missing, invalid or only partially readable. The full `READY hooks` count depends on the enabled fixes. [Two-PC lobby](Multiplayer_Test_Evidence.md#two-windows-pcs-in-one-lobby)
+
+During the EE 2024 source review on 2026-12-11, `multiplayer_diagnostic_contracts` confirmed all three states using synthetic join DTOs at the registered diagnostics callback. Earlier logs can also contain `0` for unreadable IDs. Current logs report such cases as `unavailable`. [Fixture](../tests/multiplayer_diagnostics_tests.cpp).
+
+## Observing the general lobby chat
+
+`MPCHAT` records the request, search, PlayFab join or creation, Party connection, publication and exit. On native failure paths after the PlayFab join, it distinguishes a rejected join, a missing network descriptor and a missing NetworkClient. Events include the monotonic timestamp, the current join-in-progress flag and a numeric or Boolean result where applicable. These events omit chat text and player IDs. [Instrumentation points](../src/fixes/multiplayer_diagnostics/module.cpp)
+
+---
+
+<a name="deutsch"></a>
+
 # Host-Lobby-Diagnose fuer EE 2024
 
 Version 0.2.0-mpdiag2, 2026-10-05. Experimentelles Diagnosepaket fuer Steam-Build 14787288 (00.2024.06.2000). Es protokolliert die Lobby-Erstellung und das Verlassen. Die Multiplayer-Fehler sind damit noch nicht repariert. Der vorhandene Save-Ladefix ist in dieser separaten Konfiguration ausgeschaltet.

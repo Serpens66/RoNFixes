@@ -1,3 +1,25 @@
+[English](#english) · [Deutsch](#deutsch)
+
+<a name="english"></a>
+
+# Pinned dependencies
+
+| Component | Version | Full Git revision |
+|---|---|---|
+| SafetyHook | v0.6.10 | `302d409419bf6c64b142093f44a32bc274865609` |
+| Zydis | v4.1.0 | `569320ad3c4856da13b9dbf1f0d9e20bda63870e` |
+| Zycore | Pinned by the Zydis submodule | `74620eefd233bec20daeb66e78e744ff06e273b7` |
+
+CMake FetchContent retrieves the pinned revisions. Local FetchContent overrides must use the same revisions. The local source cache is ignored and excluded from packages. SafetyHook uses the Boost Software License 1.0. Zydis and Zycore use MIT licenses. Each license is included separately.
+
+Primary sources. [SafetyHook](https://github.com/cursey/safetyhook/tree/302d409419bf6c64b142093f44a32bc274865609) · [Zydis](https://github.com/zyantific/zydis/tree/569320ad3c4856da13b9dbf1f0d9e20bda63870e) · [Zycore](https://github.com/zyantific/zycore-c/tree/74620eefd233bec20daeb66e78e744ff06e273b7).
+
+The source review covered inline hook and mid-hook creation, initially disabled hooks, enabling and disabling hooks, original bytes, the x86 register context, and Windows page protection. The [runtime contract](../docs/Architecture.md#english) describes the limits of Windows trapping. Proton compatibility requires its own tests.
+
+---
+
+<a name="deutsch"></a>
+
 # Festgeschriebene Abhängigkeiten
 
 | Komponente | Stand | Vollständige Git-Revision |
