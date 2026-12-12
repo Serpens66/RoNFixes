@@ -1,6 +1,8 @@
 #include "core/api.hpp"
+#include "core/config.hpp"
 #include "core/platform.hpp"
 #include "game/ee2024/build.hpp"
+#include "mods/artifact_sidecar.hpp"
 #include <tlhelp32.h>
 #include <algorithm>
 #include <chrono>
@@ -149,9 +151,11 @@ struct GameResult {
 GameResult run_game(const std::filesystem::path& game, const std::filesystem::path& dll,
                     const std::filesystem::path& config, const std::filesystem::path& log,
                     const rf::BuildIdentity& identity, const rf::BuildIdentity& dll_identity,
-                    rf::Log& logger, std::wstring& command, bool restarted) {
+                    rf::Log& logger, std::wstring& command, bool restarted, bool observe_artifacts) {
     rf::Handle mapping;
     std::unique_ptr<rf::PendingRestart, decltype(&UnmapViewOfFile)> restart(nullptr, &UnmapViewOfFile);
+    rf::Handle artifact_mapping;
+    std::unique_ptr<const rf::mods::ArtifactOutbox, decltype(&UnmapViewOfFile)> artifacts(nullptr, &UnmapViewOfFile);
     if (rf::is_ee2024(identity)) {
         mapping = rf::Handle(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
                                                sizeof(rf::PendingRestart), nullptr));
@@ -159,6 +163,13 @@ GameResult run_game(const std::filesystem::path& game, const std::filesystem::pa
         restart.reset(static_cast<rf::PendingRestart*>(
             MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, sizeof(rf::PendingRestart))));
         require(static_cast<bool>(restart), "Map managed restart channel");
+    }
+    if (observe_artifacts) {
+        artifact_mapping = rf::Handle(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+            sizeof(rf::mods::ArtifactOutbox), nullptr));
+        if (artifact_mapping) artifacts.reset(static_cast<const rf::mods::ArtifactOutbox*>(
+            MapViewOfFile(artifact_mapping.get(), FILE_MAP_READ, 0, 0, sizeof(rf::mods::ArtifactOutbox))));
+        if (!artifacts) logger.write("MODARTIFACT outbox unavailable");
     }
 
     const DWORD creation_flags = DEBUG_ONLY_THIS_PROCESS | (restarted ? DETACHED_PROCESS : 0);
@@ -184,6 +195,14 @@ GameResult run_game(const std::filesystem::path& game, const std::filesystem::pa
                 "Duplicate restart channel into the owned game");
         request.restart_mapping = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(remote_mapping));
     }
+    if (artifacts) {
+        HANDLE remote_mapping{};
+        if (DuplicateHandle(GetCurrentProcess(), artifact_mapping.get(), child.info.hProcess,
+                            &remote_mapping, 0, FALSE, DUPLICATE_SAME_ACCESS))
+            request.artifact_mapping = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(remote_mapping));
+        else
+            logger.write("MODARTIFACT could not duplicate outbox");
+    }
     RemoteBuffer remote_request(child.info.hProcess,&request,sizeof(request));
     auto status=run_remote(child,reinterpret_cast<void*>(remote_base+offset),remote_request.pointer);
     logger.write("INITIALIZATION_STATUS="+std::to_string(status));
@@ -194,6 +213,7 @@ GameResult run_game(const std::filesystem::path& game, const std::filesystem::pa
     require(WaitForSingleObject(child.info.hProcess,INFINITE)==WAIT_OBJECT_0,"Wait application");
     DWORD exit{}; require(GetExitCodeProcess(child.info.hProcess,&exit)!=FALSE,"Get application exit");
     child.finished=true;
+    if (artifacts) rf::mods::drain_artifact_outbox(*artifacts);
     const auto length = restart ? restart->length : 0;
     if (length == 0) {
         logger.write("APPLICATION_EXIT="+std::to_string(exit));
@@ -228,7 +248,15 @@ int wmain(int argc,wchar_t** argv) {
         for(const auto& argument:arguments) command+=L" "+rf::quote_argument(argument);
         bool restarted = false;
         for (;;) {
-            auto result = run_game(game, dll, config, log, identity, dll_identity, logger, command, restarted);
+            bool observe_artifacts = false;
+            if (rf::is_ee2024(identity)) {
+                try { observe_artifacts = rf::load_config(config).enabled("mod_observation"); }
+                catch (const std::exception&) {
+                    // The bootstrap reports invalid profiles in its normal error path.
+                }
+            }
+            if (observe_artifacts) rf::configure_runtime_log(log);
+            auto result = run_game(game, dll, config, log, identity, dll_identity, logger, command, restarted, observe_artifacts);
             if (result.restart_command.empty()) return static_cast<int>(result.exit);
             // CreateProcessW receives the exact native line and explicit
             // application path, including the original WinMain argument tail.

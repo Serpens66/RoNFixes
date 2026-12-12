@@ -5,7 +5,8 @@
 
 namespace rf {
 inline constexpr std::uint32_t bootstrap_magic = 0x524f4e46;
-inline constexpr std::uint32_t abi_version = 2;
+inline constexpr std::uint32_t abi_version = 3;
+inline constexpr std::uint32_t abi_without_artifact_outbox = 2;
 inline constexpr std::size_t restart_command_capacity = 32767;
 struct PendingRestart {
     volatile LONG length; // Zero until publication. Negative means a rejected native command.
@@ -21,6 +22,7 @@ struct BootstrapRequest {
     wchar_t config_path[1024]{};
     wchar_t log_path[1024]{};
     std::uint32_t restart_mapping{}; // Duplicate in the owned game process, or zero.
+    std::uint32_t artifact_mapping{}; // Optional observation outbox in the owned process.
 };
 using InitializeFn = DWORD (WINAPI*)(void*);
 }

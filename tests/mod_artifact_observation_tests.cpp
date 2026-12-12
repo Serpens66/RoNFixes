@@ -1,4 +1,5 @@
 #include "fixes/mod_observation/artifact.hpp"
+#include "mods/runtime_observation.hpp"
 #include <RoNFixes/mod_events.h>
 #include <windows.h>
 #include <algorithm>
@@ -42,7 +43,8 @@ void call_hook(const std::vector<rf::HookRequest>& hooks, std::string_view name,
 }
 
 namespace rf::mods {
-void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path) noexcept {
+void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path,
+                      const ArtifactFileRevision*, std::optional<ArtifactGzipTrailer>) noexcept {
     try { observed_path = path; } catch (...) { std::terminate(); }
     observed_kind = kind;
     ++events;

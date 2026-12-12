@@ -129,6 +129,36 @@ int main() try {
     decoded.artifact_sha256 = std::string(64, '0');
     check(compare_snapshots(save, decoded).size() == 2, "Setting or final artifact mismatch was ignored");
     rejects([&] { parse_snapshot(encoded + "unexpected record\n"); }, "");
+
+    SessionSnapshot empty;
+    empty.context = "multiplayer";
+    check(gameplay_fingerprint(empty) == "8ac3554334d679aaa98363ef5c06933b3e6fff07cfe010cae4a13aff63ca12cc",
+        "Gameplay fingerprint no longer matches the v1 published bytes");
+    const auto gameplay = gameplay_fingerprint(save);
+    auto variant = parse_snapshot(encoded);
+    variant.packages = local_difference;
+    variant.artifact_sha256.reset();
+    check(gameplay_fingerprint(variant) == gameplay, "Presentation package or artifact hash changed gameplay digest");
+    variant.packages = inspect_package_set(std::array{base, balance});
+    check(gameplay_fingerprint(variant) == gameplay, "Missing presentation package changed gameplay digest");
+    variant.packages = inspect_package_set(std::array{base, balance, wrong_kind});
+    check(gameplay_fingerprint(variant) != gameplay, "Changed network mode did not change gameplay digest");
+    variant.packages = inspect_package_set(std::array{balance, base});
+    check(gameplay_fingerprint(variant) != gameplay, "Networked package order did not change gameplay digest");
+    variant.packages = peer;
+    check(gameplay_fingerprint(variant) != gameplay, "Different networked package content did not change gameplay digest");
+    variant = save;
+    variant.context = "multiplayer";
+    check(gameplay_fingerprint(variant) != gameplay, "Different context did not change gameplay digest");
+    variant = save;
+    variant.gameplay_settings["demo.balance.limit"] = "75";
+    check(gameplay_fingerprint(variant) != gameplay, "Different synchronized setting did not change gameplay digest");
+    variant = save;
+    variant.files_sha256.begin()->second.assign(64, '0');
+    check(gameplay_fingerprint(variant) != gameplay, "Different resolved file did not change gameplay digest");
+    variant = save;
+    variant.features["example.balance"] = "2";
+    check(gameplay_fingerprint(variant) != gameplay, "Different feature contract did not change gameplay digest");
     std::cout << "Package and session snapshot contracts passed\n";
     return 0;
 } catch (const std::exception& error) {

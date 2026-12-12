@@ -17,6 +17,7 @@ using rf::mods::SessionSnapshot;
         "  Both support --file LOGICAL_NAME FILE, --setting ID VALUE, --feature ID CONTRACT\n"
         "  RoNFixesMods build-rules BASE_RULES OUTPUT_RULES PACKAGE ...\n"
         "  RoNFixesMods compare LOCAL_SNAPSHOT PEER_SNAPSHOT [PEER_SNAPSHOT ...]\n"
+        "  RoNFixesMods fingerprint SNAPSHOT\n"
         "  RoNFixesMods verify-artifact SNAPSHOT FILE");
 }
 
@@ -134,6 +135,10 @@ int wmain(int argc, wchar_t** argv) try {
             else mismatch = true;
         }
         return mismatch ? 2 : 0;
+    }
+    if (command == L"fingerprint" && argc == 3) {
+        std::cout << rf::mods::gameplay_fingerprint(load_snapshot(argv[2])) << '\n';
+        return 0;
     }
     if (command == L"verify-artifact" && argc == 4) {
         const auto snapshot = load_snapshot(argv[2]);

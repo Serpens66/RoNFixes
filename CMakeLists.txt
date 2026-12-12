@@ -28,7 +28,7 @@ FetchContent_GetProperties(Zydis SOURCE_DIR ronfixes_zydis_source)
 # competing dependency files for source files with the same base name.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-add_library(ronfixes_core STATIC src/core/config.cpp src/core/module.cpp src/core/platform.cpp src/core/plugins.cpp
+add_library(ronfixes_core STATIC src/core/config.cpp src/core/platform.cpp src/core/plugins.cpp
   src/game/ee2024/build.cpp src/hooks/manager.cpp src/fixes/setupwin_save_load/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
 target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_ready_slot_guard/module.cpp src/fixes/multiplayer_pump_counter/module.cpp)
@@ -40,14 +40,14 @@ target_sources(ronfixes_core PRIVATE src/fixes/terrain_vertex_growth/module.cpp 
 target_sources(ronfixes_core PRIVATE src/fixes/local_mod_scripts/module.cpp src/fixes/local_mod_startup/module.cpp src/fixes/game_restart/module.cpp src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
 target_sources(ronfixes_core PRIVATE
   src/fixes/additive_mods/module.cpp src/fixes/additive_mods/rules.cpp src/fixes/additive_mods/dialog.cpp
-  src/mods/package_set.cpp src/mods/session_snapshot.cpp src/mods/runtime_observation.cpp
+  src/mods/package_set.cpp src/mods/session_snapshot.cpp src/mods/runtime_observation.cpp src/mods/artifact_sidecar.cpp
   src/fixes/mod_observation/module.cpp src/fixes/mod_observation/context.cpp src/fixes/mod_observation/artifact.cpp)
 target_include_directories(ronfixes_core PUBLIC src include)
 target_link_libraries(ronfixes_core PUBLIC safetyhook::safetyhook bcrypt ole32 oleaut32 comctl32)
 target_compile_definitions(ronfixes_core PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(ronfixes_core PUBLIC /W4 /permissive- /utf-8 /EHsc)
 
-add_library(RoNFixes SHARED src/core/runtime.cpp src/core/exports.def
+add_library(RoNFixes SHARED src/core/runtime.cpp src/core/exports.def src/fixes/bundle.cpp src/fixes/bundle_modules.cpp
   src/fixes/multiplayer_member_removed/module.cpp src/fixes/multiplayer_context_retention/module.cpp src/fixes/multiplayer_create_error/module.cpp src/fixes/multiplayer_session_failure/module.cpp src/fixes/multiplayer_owner_guard/module.cpp)
 target_sources(RoNFixes PRIVATE
   src/fixes/multiplayer_text_codec/create_entry.cpp
@@ -109,13 +109,17 @@ target_sources(RoNFixes PRIVATE
   src/fixes/multiplayer_creation_attempt/rollback.cpp
   src/fixes/multiplayer_close_guard/module.cpp src/fixes/multiplayer_create_failure_stop/module.cpp)
 target_link_libraries(RoNFixes PRIVATE ronfixes_core)
+add_library(RoNFixesFartherZoomPlugin SHARED src/fixes/farther_zoom/plugin.cpp)
+target_link_libraries(RoNFixesFartherZoomPlugin PRIVATE ronfixes_core)
+set_target_properties(RoNFixesFartherZoomPlugin PROPERTIES
+  OUTPUT_NAME farther_zoom RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>/plugins")
 add_executable(RoNFixesLauncher src/launcher/main.cpp)
 target_link_libraries(RoNFixesLauncher PRIVATE ronfixes_core)
 add_executable(RoNFixesMods src/mods/main.cpp)
 target_link_libraries(RoNFixesMods PRIVATE ronfixes_core)
 add_custom_command(TARGET RoNFixes POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    "${CMAKE_SOURCE_DIR}/config/RoNFixes.ini" "${CMAKE_SOURCE_DIR}/config/AllesAus.ini"
+    "${CMAKE_SOURCE_DIR}/config/RoNFixes.ini" "${CMAKE_SOURCE_DIR}/config/AllesAus.ini" "${CMAKE_SOURCE_DIR}/config/Modding.ini"
     "$<TARGET_FILE_DIR:RoNFixes>")
 
 include(CTest)
@@ -172,6 +176,9 @@ if(BUILD_TESTING)
     tests/mod_artifact_observation_tests.cpp src/fixes/mod_observation/artifact.cpp)
   target_link_libraries(RoNFixesModArtifactObservationTests PRIVATE ronfixes_core)
   add_test(NAME mod_artifact_observation COMMAND RoNFixesModArtifactObservationTests)
+  add_executable(RoNFixesModArtifactSidecarTests tests/mod_artifact_sidecar_tests.cpp)
+  target_link_libraries(RoNFixesModArtifactSidecarTests PRIVATE ronfixes_core)
+  add_test(NAME mod_artifact_sidecar COMMAND RoNFixesModArtifactSidecarTests)
   if(RONFIXES_GAME_DIR)
     add_executable(RoNFixesLobbyHandleGeneratorTests tests/lobby_handle_generator_tests.cpp src/fixes/multiplayer_handle_uniqueness/module.cpp src/hooks/manager.cpp)
     target_link_libraries(RoNFixesLobbyHandleGeneratorTests PRIVATE ronfixes_core)
@@ -761,7 +768,7 @@ if(BUILD_TESTING)
     add_test(NAME save_hook_contracts COMMAND RoNFixesSaveHookTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
     set_tests_properties(save_hook_contracts PROPERTIES LABELS "game")
   endif()
-  add_executable(RoNFixesTests tests/core_tests.cpp src/hooks/manager.cpp)
+  add_executable(RoNFixesTests tests/core_tests.cpp src/hooks/manager.cpp src/fixes/bundle_modules.cpp)
   target_compile_definitions(RoNFixesTests PRIVATE RONFIXES_TESTING=1)
   target_link_libraries(RoNFixesTests PRIVATE ronfixes_core shell32)
   add_executable(RoNFixesFeatureStatusTests tests/feature_status_tests.cpp)
@@ -825,8 +832,9 @@ if(BUILD_TESTING)
   endif()
 endif()
 install(TARGETS RoNFixes RoNFixesLauncher RoNFixesMods RUNTIME DESTINATION .)
+install(TARGETS RoNFixesFartherZoomPlugin RUNTIME DESTINATION plugins)
 install(DIRECTORY examples/mod-packages/ DESTINATION examples/mod-packages)
-install(FILES config/RoNFixes.ini config/AllesAus.ini DESTINATION .)
+install(FILES config/RoNFixes.ini config/AllesAus.ini config/Modding.ini DESTINATION .)
 install(FILES include/RoNFixes/feature_status.h include/RoNFixes/camera_zoom.h include/RoNFixes/mod_events.h include/RoNFixes/plugins.h
   DESTINATION include/RoNFixes)
 install(FILES examples/query_feature.c DESTINATION examples)

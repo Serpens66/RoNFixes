@@ -79,7 +79,8 @@ def main():
                 ("plugin-missing", "nonexistent", "false", 16, "cannot load plugin"),
             ):
                 config = root / (name + ".ini")
-                config.write_text(f"[fixes]\nfarther_zoom={zoom}\n[plugins]\n{plugin}=true\n", encoding="ascii")
+                defaults = "[host]\nfix_defaults=false\n" if zoom == "false" else ""
+                config.write_text(f"{defaults}[plugins]\n{plugin}=true\n", encoding="ascii")
                 log = root / (name + ".log")
                 result = subprocess.run([str(launcher), "--game", str(fixture), "--dll", str(probe),
                                          "--config", str(config), "--log", str(log), "--",

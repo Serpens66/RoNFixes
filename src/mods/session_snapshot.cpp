@@ -18,6 +18,7 @@ using additive_mods::to_wide;
 using additive_mods::valid_mod_id;
 
 constexpr std::string_view snapshot_header = "RoNFixes session snapshot v1";
+constexpr std::string_view gameplay_header = "RoNFixes gameplay fingerprint v1";
 constexpr std::size_t max_field_bytes = 64 * 1024;
 constexpr std::size_t max_packages = 1024;
 constexpr std::size_t max_list_entries = 65536;
@@ -304,6 +305,12 @@ Entries read_entries(Rows& rows, std::string_view tag) {
     return entries;
 }
 
+void write_gameplay_entries(std::string& text, const SessionSnapshot& snapshot) {
+    write_entries(text, "setting", snapshot.gameplay_settings);
+    write_entries(text, "file", snapshot.files_sha256);
+    write_entries(text, "feature", snapshot.features);
+}
+
 void compare_entries(std::vector<std::string>& differences, std::string_view label,
                      const Entries& local, const Entries& peer) {
     for (const auto& [key, value] : local) {
@@ -319,6 +326,21 @@ void compare_entries(std::vector<std::string>& differences, std::string_view lab
 }
 }
 
+std::string gameplay_fingerprint(const SessionSnapshot& snapshot) {
+    check_context(snapshot.context);
+    require(snapshot.packages.packages.size() <= max_packages, "Too many packages in snapshot");
+    auto packages = snapshot.packages;
+    finalize_package_set(packages);
+
+    std::string text(gameplay_header);
+    text += '\n';
+    write_row(text, "context", {snapshot.context});
+    write_row(text, "network", {packages.network_sha256});
+    write_gameplay_entries(text, snapshot);
+    write_row(text, "end");
+    return rf::sha256(std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+}
+
 std::string serialize_snapshot(const SessionSnapshot& snapshot) {
     check_context(snapshot.context);
     if (snapshot.artifact_sha256) check_sha256(*snapshot.artifact_sha256);
@@ -332,9 +354,7 @@ std::string serialize_snapshot(const SessionSnapshot& snapshot) {
     write_row(text, "artifact", {snapshot.artifact_sha256 ? std::string_view(*snapshot.artifact_sha256) : std::string_view{}});
     write_row(text, "network", {packages.network_sha256});
     for (const auto& package : packages.packages) write_package(text, package);
-    write_entries(text, "setting", snapshot.gameplay_settings);
-    write_entries(text, "file", snapshot.files_sha256);
-    write_entries(text, "feature", snapshot.features);
+    write_gameplay_entries(text, snapshot);
     write_row(text, "end");
     return text;
 }

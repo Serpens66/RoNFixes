@@ -24,7 +24,13 @@ Context labels include quick battle, multiplayer (including its browser and lobb
 
 Resolve `RoNFixesReadModEventV1` on the already loaded DLL and use [the C header](../include/RoNFixes/mod_events.h). Pass `sizeof(RoNFixesModEventV1)` and initially pass zero as the cursor. On `RF_MOD_EVENT_OK` or `RF_MOD_EVENT_GAP`, process the returned event and use its sequence when polling again. GAP reports that the bounded buffer dropped older events. The return value also distinguishes an empty stream from an unavailable observer. Polling is safe from other threads and does not install a callback in the engine. A process-local instance identifier distinguishes repeated visits to the same context.
 
-The package and file fields use UTF-8. Artifact events carry a path relative to the game directory or the basename for an artifact outside it. To compare package contents or attach an explicit snapshot to an artifact, use [RoNFixesMods](Mod_Packages.md). The runtime observer does not exchange or enforce multiplayer fingerprints and generates no automatic save/replay sidecar.
+The package and file fields use UTF-8. Artifact events carry a path relative to the game directory or the basename for an artifact outside it. The runtime observer reports local engine activity. The multiplayer package comparison and explicit snapshots are described in [RoNFixesMods](Mod_Packages.md).
+
+### Save and replay sidecars
+
+The matching launcher writes `<artifact filename>.ronfixes-<SHA256>.obs` next to an observed save or replay **after the owned game process exits**. This includes exit for a managed restart. While the game is running, the adapter records the native stream's file identity, confirms successful close and replay promotion where applicable, and places the evidence in a bounded shared-memory outbox. The launcher checks the same file and exact revision, confirms the native gzip trailer for compressed writes, then hashes the bytes through a stable read handle. Reads queue a digest check for the launcher log. The native events remain available in the game as soon as the observed operations occur.
+
+The report contains the context and the package files observed in that context at write time. It covers the observed ordinary save, Conquer the World map save and replay paths. A missing file, unavailable identity, a changed revision, or a full outbox can omit a report. A digest already carrying different observed data is logged as a conflict and its earlier report remains available. The file stays usable without the report. The format is a diagnostic record of observed I/O and can be incomplete when the engine reuses cached resources. For a creator-supplied manifest and package fingerprint, use the explicit snapshot workflow. [RoNFixesMods](Mod_Packages.md)
 
 ### Native contract
 

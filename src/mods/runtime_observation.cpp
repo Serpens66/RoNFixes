@@ -176,11 +176,13 @@ std::optional<RoNFixesModEventV1> ModObservation::file(const fs::path& path,
     auto event = push_event(context, RF_MOD_FILE_OBSERVED, method, source);
     // More than this many distinct files still produce events, but cannot
     // make the deduplication index grow without bound.
-    if (context.observed_files.size() < 16384) context.observed_files.insert(key);
+    if (context.observed_files.size() < 16384)
+        context.observed_files.emplace(key, ArtifactObservation{source->origin, method, source->package, source->file});
     return event;
 }
 
-RoNFixesModEventV1 ModObservation::artifact(RoNFixesModEventKind kind, const fs::path& path) {
+RoNFixesModEventV1 ModObservation::artifact(RoNFixesModEventKind kind, const fs::path& path,
+                                           ArtifactSidecarJob* sidecar) {
     const auto normal = path.lexically_normal();
     const auto root = game_root_.lexically_normal();
     const auto match = std::ranges::mismatch(root, normal, same_path_part);
@@ -192,7 +194,14 @@ RoNFixesModEventV1 ModObservation::artifact(RoNFixesModEventKind kind, const fs:
     }
     const ObservedFile file{RF_MOD_ORIGIN_NONE, {}, rf::utf8(name.generic_wstring())};
     std::scoped_lock lock(mutex_);
-    return push_event(contexts_.back(), kind, RF_MOD_SOURCE_NONE, &file);
+    const auto& context = contexts_.back();
+    const auto event = push_event(context, kind, RF_MOD_SOURCE_NONE, &file);
+    if (sidecar && (kind == RF_MOD_SAVE_WRITER_FINISHED || kind == RF_MOD_REPLAY_PROMOTED)) {
+        sidecar->context = context.name;
+        sidecar->observed.reserve(context.observed_files.size());
+        for (const auto& entry : context.observed_files) sidecar->observed.push_back(entry.second);
+    }
+    return event;
 }
 
 RoNFixesModEventResult ModObservation::read(std::uint64_t after, RoNFixesModEventV1& event) const {
@@ -261,12 +270,31 @@ void observe_opened_file(std::wstring_view path, RoNFixesModFileSource source) n
     } catch (...) { log_failure(); }
 }
 
-void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path) noexcept {
+void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path,
+                      const ArtifactFileRevision* opened_file,
+                      std::optional<ArtifactGzipTrailer> gzip) noexcept {
     if (path.empty()) return;
     LastErrorGuard guard;
     try {
-        if (auto* state = recorder.load(std::memory_order_acquire))
-            log_event(state->artifact(kind, fs::absolute(fs::path(path))));
+        if (auto* state = recorder.load(std::memory_order_acquire)) {
+            const auto absolute = fs::absolute(fs::path(path)).lexically_normal();
+            std::optional<ArtifactSidecarJob> sidecar;
+            std::string_view unavailable;
+            if (opened_file) {
+                const auto revision = artifact_revision(absolute);
+                const bool changed_by_game = kind == RF_MOD_SAVE_WRITER_FINISHED || kind == RF_MOD_REPLAY_PROMOTED;
+                if (revision && (changed_by_game ? opened_file->same_file(*revision) : *opened_file == *revision))
+                    sidecar.emplace(ArtifactSidecarJob{absolute, *revision, gzip, kind, {}, {}});
+                else
+                    unavailable = "path or revision unavailable";
+            } else {
+                unavailable = "native stream identity unavailable";
+            }
+            log_event(state->artifact(kind, absolute, sidecar ? &*sidecar : nullptr));
+            if (sidecar) submit_artifact_sidecar(*sidecar);
+            else if (artifact_outbox_enabled())
+                runtime_event(std::format("MODARTIFACT sidecar skipped: {} kind={}", unavailable, static_cast<unsigned>(kind)));
+        }
     } catch (...) { log_failure(); }
 }
 

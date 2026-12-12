@@ -30,6 +30,14 @@ static void check_missing_dependency(std::string_view config, std::string_view m
 }
 
 static void check_profiles(const std::filesystem::path& profiles) {
+    const auto neutral = rf::parse_config("[plugins]\nexample=true\n[host]\nfix_defaults=false\n");
+    check_enabled(neutral, {}, "neutral plugin host");
+    check_enabled(rf::load_config(profiles / "Modding.ini"), {}, "shipped neutral profile");
+    check(neutral.plugins.at("example"), "Neutral host dropped a selected plugin");
+    check_enabled(rf::parse_config("[fixes]\nmod_observation=true\n[host]\nfix_defaults=false\n"),
+                  {"mod_observation"}, "neutral host with explicit observation");
+    check_missing_dependency("[host]\nfix_defaults=false\n[fixes]\nmultiplayer_rejoin_guard=true",
+                             "multiplayer_rejoin_guard requires multiplayer_lifecycle");
     check_enabled(rf::parse_config(""), {"setupwin_save_load", "multiplayer_tick_wrap", "farther_zoom",
                   "game_restart", "build_shift_click", "build_right_click_cancel",
                   "scale_click_drag_distance"}, "empty legacy profile");

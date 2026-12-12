@@ -27,5 +27,6 @@ public:
     NativePlugins(const std::filesystem::path& game, const std::filesystem::path& profile);
     void prepare(const Config& config, const FeatureSnapshot& features, Log& log);
     void start(Log& log);
+    bool started_provider(std::string_view id, std::string_view capability) const noexcept;
 };
 }

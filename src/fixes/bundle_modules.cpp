@@ -1,4 +1,4 @@
-#include "module.hpp"
+#include "core/module.hpp"
 #include "fixes/farther_zoom/module.hpp"
 #include "fixes/input/module.hpp"
 #include "fixes/terrain_vertex_growth/module.hpp"

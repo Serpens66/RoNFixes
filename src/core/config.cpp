@@ -17,6 +17,8 @@ bool Config::enabled(std::string_view id) const {
 }
 Config parse_config(std::string_view text) {
     Config result; std::string section; std::set<std::string> assigned;
+    bool use_fix_defaults = true;
+    bool fix_defaults_seen = false;
     if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
     while (!text.empty()) {
         auto end = text.find('\n'); auto line = trim(text.substr(0, end));
@@ -24,7 +26,8 @@ Config parse_config(std::string_view text) {
         if (line.empty() || line.front() == '#' || line.front() == ';') continue;
         if (line.front() == '[' && line.back() == ']') {
             section = trim(line.substr(1, line.size() - 2));
-            if (section != "fixes" && section != "plugins") throw std::runtime_error("Unknown configuration section");
+            if (section != "fixes" && section != "plugins" && section != "host")
+                throw std::runtime_error("Unknown configuration section");
             continue;
         }
         auto split = line.find('=');
@@ -33,12 +36,21 @@ Config parse_config(std::string_view text) {
         if (section == "fixes" && (!result.fixes.contains(key) || !assigned.insert(key).second))
             throw std::runtime_error("Unknown or duplicate fix: " + key);
         if (value != "true" && value != "false") throw std::runtime_error("Expected true or false for " + key);
-        if (section == "plugins") {
+        if (section == "host") {
+            if (key != "fix_defaults" || fix_defaults_seen)
+                throw std::runtime_error("Unknown or duplicate host option: " + key);
+            fix_defaults_seen = true;
+            use_fix_defaults = value == "true";
+        } else if (section == "plugins") {
             if (!valid_feature_id(key) || !result.plugins.emplace(key, value == "true").second)
                 throw std::runtime_error("Invalid or duplicate plugin: " + key);
         } else {
             result.fixes[key] = value == "true";
         }
+    }
+    if (!use_fix_defaults) {
+        for (auto& [id, enabled] : result.fixes)
+            if (!assigned.contains(id)) enabled = false;
     }
     for (const auto& feature : features) {
         if (!result.enabled(feature.id)) continue;

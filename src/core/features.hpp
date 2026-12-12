@@ -142,6 +142,10 @@ public:
         states_[index] = RF_FEATURE_ACTIVE;
     }
 
+    void mark_camera_provider() noexcept {
+        states_[feature_index("farther_zoom")] = RF_FEATURE_ACTIVE;
+    }
+
     void apply_bundles() {
         for (std::size_t i = 0; i < feature_count; ++i) {
             for (auto bundle : features[i].included_by) {

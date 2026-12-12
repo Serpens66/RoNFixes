@@ -1,5 +1,6 @@
 #pragma once
 
+#include "artifact_sidecar.hpp"
 #include <RoNFixes/mod_events.h>
 #include <cstdint>
 #include <deque>
@@ -7,7 +8,6 @@
 #include <map>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,7 +29,7 @@ class ModObservation {
     struct Context {
         std::uint64_t instance;
         std::string name;
-        std::set<std::filesystem::path> observed_files;
+        std::map<std::filesystem::path, ArtifactObservation> observed_files;
     };
 
     std::filesystem::path game_root_;
@@ -53,7 +53,8 @@ public:
     std::optional<RoNFixesModEventV1> leave();
     std::optional<RoNFixesModEventV1> file(const std::filesystem::path& absolute_file,
                                             RoNFixesModFileSource source);
-    RoNFixesModEventV1 artifact(RoNFixesModEventKind kind, const std::filesystem::path& absolute_file);
+    RoNFixesModEventV1 artifact(RoNFixesModEventKind kind, const std::filesystem::path& absolute_file,
+                               ArtifactSidecarJob* sidecar = nullptr);
     RoNFixesModEventResult read(std::uint64_t after_sequence, RoNFixesModEventV1& event) const;
 };
 
@@ -63,7 +64,9 @@ void initialize_mod_observation(const std::filesystem::path& game_root);
 bool enter_observed_context(std::string_view mode) noexcept;
 void leave_observed_context() noexcept;
 void observe_opened_file(std::wstring_view path, RoNFixesModFileSource source) noexcept;
-void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path) noexcept;
+void observe_artifact(RoNFixesModEventKind kind, std::wstring_view path,
+                      const ArtifactFileRevision* opened_file = nullptr,
+                      std::optional<ArtifactGzipTrailer> gzip = {}) noexcept;
 std::uint32_t read_mod_event(std::uint64_t after_sequence, RoNFixesModEventV1* event,
                              std::uint32_t size) noexcept;
 

@@ -77,4 +77,10 @@ void NativePlugins::start(Log& log) {
             + " NetworkMode=" + std::to_string(descriptor.network_mode));
     }
 }
+bool NativePlugins::started_provider(std::string_view id, std::string_view capability) const noexcept {
+    return std::ranges::any_of(plugins_, [&](const Loaded& plugin) {
+        return plugin.started && plugin.descriptor->id == id && plugin.descriptor->exclusive_capability
+            && plugin.descriptor->exclusive_capability == capability;
+    });
+}
 }

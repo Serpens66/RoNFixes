@@ -25,6 +25,9 @@ inline constexpr std::size_t session_snapshot_max_bytes = 16 * 1024 * 1024;
 
 std::string serialize_snapshot(const SessionSnapshot& snapshot);
 SessionSnapshot parse_snapshot(std::string_view text);
+// Hashes the declared gameplay inputs, including networked package order.
+// Presentation packages and the separate save/replay attachment are excluded.
+std::string gameplay_fingerprint(const SessionSnapshot& snapshot);
 std::vector<std::string> compare_snapshots(const SessionSnapshot& local,
                                            const SessionSnapshot& peer);
 

@@ -38,6 +38,8 @@ Run `RoNFixesMods.exe` next to the installed RoNFixes launcher. Give it only the
 .\RoNFixesMods.exe compare .\match.ronmods .\peer.ronmods
 ~~~
 
+`RoNFixesMods.exe fingerprint .\match.ronmods` prints a versioned digest of the declared gameplay inputs. This is the transport-independent value for a peer exchange. Local-only packages and the separate save/replay attachment are excluded.
+
 Pass several peer snapshots to `compare` for one report. Each report section identifies its peer, and any gameplay difference makes the command return 2.
 
 For a useful comparison, supply the additional gameplay inputs present in the session:
@@ -49,7 +51,7 @@ For a useful comparison, supply the additional gameplay inputs present in the se
 
 The comparison detects missing or extra networked packages, versions, mode disagreements, selected order, dependency contracts, changed package files and the declared session inputs. It reports differences in both directions. Result codes are `0` for a match, `2` for a difference and `1` for invalid input or an I/O failure. Unsynchronized UI preferences and client-side package versions do not change the networked package fingerprint. Put gameplay changes and optional cosmetic changes in separate packages if you want to vary the cosmetics independently. Review entries that overlap across client-side and networked packages.
 
-In-game Mod Details shows the new metadata for packages discovered by the existing additive feature. The package tool and snapshots work independently of game mode. Automatic collection of resolved gameplay state, lobby acknowledgement, save/replay association and native event delivery require integration with the corresponding engine paths. The current tool operates on explicit selections and final artifacts. Enable [engine observation](Mod_Observation.md) for additional evidence about actual file consumption and context transitions.
+In-game Mod Details shows metadata for packages discovered by the additive feature. The package tool compares explicit selections and final artifacts independently of game mode. [Engine observation](Mod_Observation.md) also records confirmed file use and can associate those observations with a native save or replay. Peer acknowledgement and a complete resolved gameplay inventory remain separate from this report.
 
 ### Start a native plugin
 
@@ -59,6 +61,10 @@ A trusted, installed Win32 DLL can opt into the launcher's startup and managed r
 [plugins]
 example=true
 ~~~
+
+Use the supplied `Modding.ini` for a neutral host. With `[host]` and `fix_defaults=false`, every bundled feature starts disabled unless its own key under `[fixes]` enables it. Plugins keep their explicit selections. Enable `game_restart=true` to reapply the same plugin profile after Reload Assets. Existing profiles keep their current defaults.
+
+The supplied `plugins/farther_zoom.dll` is an example of a shipped fix using the same SDK. Enable `farther_zoom=true` under `[plugins]` in `Modding.ini`. The plugin and the legacy bundled switch claim the same capability, so select one provider. Both serve the existing camera API.
 
 Use the [V1 C header](../include/RoNFixes/plugins.h) and export the undecorated `RoNFixesGetPluginV1`. Its identifier must match the configured DLL name. Use lowercase ASCII letters, digits and underscores. Supply the plugin version and the same NetworkMode semantics as a data package. RoNFixes records these declarations at startup.
 
@@ -93,8 +99,10 @@ Mit `RoNFixesMods.exe inspect` prüfst du eine ausdrücklich ausgewählte Liste 
 
 Mit `build-rules` lassen sich Regelfragmente vor dem Spielstart in eine vollständige native `Data/rules.xml` schreiben. So kann dieselbe Datei über die normale RoN-Paketauflösung genutzt werden. Der Befehl meldet Konflikte und schützt vorhandene Dateien mit anderem Inhalt.
 
-Mit `--artifact` lässt sich die Momentaufnahme an den fertig geschriebenen Spielstand oder Replay binden. `verify-artifact` prüft die Dateizuordnung. Die Snapshot-Datei liegt getrennt vom Spielstand. Der Vergleich wirkt auf die expliziten Eingaben. Die automatische Erfassung aus dem laufenden Spiel und die Prüfung aller Lobby-Teilnehmer sind eigenständige Engine-Integrationen.
+Mit `--artifact` lässt sich die Momentaufnahme an den fertig geschriebenen Spielstand oder Replay binden. `verify-artifact` prüft die Dateizuordnung. Die Snapshot-Datei liegt getrennt vom Spielstand. Der Vergleich wirkt auf die expliziten Eingaben. Die [Engine-Beobachtung](Mod_Observation.md) kann tatsächlich beobachtete Dateizugriffe automatisch einem Save oder Replay zuordnen. Der Abgleich aller Lobby-Teilnehmer bleibt eine eigene Integration.
 
 ## Native Plugins
 
 Eine vertrauenswürdige Win32-DLL kann über `[plugins]` im Profil für den Spielstart und „Assets neu laden“ aktiviert werden. Bei `example=true` lädt RoNFixes die Datei `plugins/example.dll` relativ zur verwendeten INI. Der C-Header definiert die Vorprüfung, den Startaufruf und die optionale Reservierung eines Dienstes wie `extra_nation` für genau einen Anbieter. Die Prüfung aller Plugin-Deklarationen erfolgt vor dem ersten RoNFixes-Hook. Erst nach erfolgreichem Bootstrap gibt der Launcher das Spiel frei. [V1-Header](../include/RoNFixes/plugins.h) · [Ablauf und Profilbeispiel](#start-a-native-plugin)
+
+`Modding.ini` startet die Basis ohne Standardfixes. Unter `[plugins]` lässt sich mit `farther_zoom=true` der mitgelieferte Kamera-Fix über dieselbe Schnittstelle wie ein Drittanbieter-Mod aktivieren. Vorhandene Profile behalten ihre bisherigen Standardwerte.

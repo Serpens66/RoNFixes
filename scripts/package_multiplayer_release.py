@@ -151,6 +151,7 @@ def release_files(install, config, version, historical=None):
             "RoNFixesLauncher.exe": (install / "RoNFixesLauncher.exe").read_bytes(),
             "Validation.ini": config.read_bytes(),
             "AllesAus.ini": (install / "AllesAus.ini").read_bytes(),
+            "Modding.ini": (install / "Modding.ini").read_bytes(),
             "RoNFixesMods.exe": (install / "RoNFixesMods.exe").read_bytes(),
             "docs/Mod_Packages.md": (install / "docs" / "Mod_Packages.md").read_bytes(),
             "docs/Mod_Observation.md": (install / "docs" / "Mod_Observation.md").read_bytes(),
@@ -159,12 +160,14 @@ def release_files(install, config, version, historical=None):
             "include/RoNFixes/feature_status.h": (install / "include" / "RoNFixes" / "feature_status.h").read_bytes(),
             "include/RoNFixes/camera_zoom.h": (install / "include" / "RoNFixes" / "camera_zoom.h").read_bytes(),
             "include/RoNFixes/plugins.h": (install / "include" / "RoNFixes" / "plugins.h").read_bytes(),
+            "plugins/farther_zoom.dll": (install / "plugins" / "farther_zoom.dll").read_bytes(),
             "examples/query_feature.c": (install / "examples" / "query_feature.c").read_bytes(),
         }
         examples = install / "examples" / "mod-packages"
         payload.update({path.relative_to(install).as_posix(): path.read_bytes()
                         for path in examples.rglob("*") if path.is_file()})
         check_debug_paths("RoNFixesMods.exe", payload["RoNFixesMods.exe"])
+        check_debug_paths("plugins/farther_zoom.dll", payload["plugins/farther_zoom.dll"])
         instructions = (ROOT / "docs" / "Portable_Release.md").read_bytes()
     else:
         payload = approved_payload(historical)
