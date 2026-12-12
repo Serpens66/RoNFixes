@@ -40,6 +40,7 @@
 #include "fixes/multiplayer_oos_donor/module.hpp"
 #include "fixes/multiplayer_group_cache/module.hpp"
 #include "fixes/multiplayer_drop_consensus/module.hpp"
+#include "fixes/multiplayer_city_gather/module.hpp"
 #include "fixes/multiplayer_stall_guard/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
@@ -100,6 +101,8 @@ constexpr std::array game_modules{
               multiplayer_drop_consensus::check, multiplayer_drop_consensus::decision_hooks},
     FixModule{"multiplayer_drop_quorum", "Take over a drop reported by at least half of the other players",
               multiplayer_drop_consensus::check, multiplayer_drop_consensus::quorum_hooks},
+    FixModule{"multiplayer_city_gather", "Keep city gather feedback free of local simulation changes",
+              multiplayer_city_gather::check, multiplayer_city_gather::hooks},
     FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",

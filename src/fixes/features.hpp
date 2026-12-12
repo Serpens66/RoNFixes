@@ -24,6 +24,8 @@ inline constexpr Feature features[]{
     {"multiplayer_cache_session_reset", FeatureTarget::net, {"multiplayer_cache_replay"}},
     {"multiplayer_callback_lifetime", FeatureTarget::proxy},
     {"multiplayer_capacity", FeatureTarget::net},
+    // Required: changes simulation on the order giver's PC (gather points, airbase orders).
+    {"multiplayer_city_gather"},
     {"multiplayer_connection_deadline", FeatureTarget::none, {"multiplayer_start_attempt"}},
     {"multiplayer_context_retention", FeatureTarget::proxy},
     {"multiplayer_create_error"},
