@@ -47,6 +47,7 @@ inline constexpr Feature features[]{
     {"multiplayer_mod_description", FeatureTarget::proxy},
     {"multiplayer_name_slot", FeatureTarget::proxy},
     {"multiplayer_offline_check", FeatureTarget::net},
+    {"multiplayer_oos_donor"},
     {"multiplayer_owner_guard", FeatureTarget::proxy},
     {"multiplayer_pump_counter"},
     {"multiplayer_ready_slot_guard", FeatureTarget::none, {}, {"multiplayer_connection_deadline"}},

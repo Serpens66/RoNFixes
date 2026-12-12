@@ -37,6 +37,7 @@
 #include "fixes/multiplayer_mod_description/routing.hpp"
 #include "fixes/multiplayer_lobby_initialization/module.hpp"
 #include "fixes/multiplayer_pump_counter/module.hpp"
+#include "fixes/multiplayer_oos_donor/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
 #include "fixes/multiplayer_connection_deadline/module.hpp"
@@ -87,6 +88,8 @@ constexpr std::array game_modules{
               multiplayer_diagnostics::check, multiplayer_diagnostics::hooks},
     FixModule{"multiplayer_pump_counter", "Restore network pump recursion depth after exceptions",
               multiplayer_pump_counter::check, multiplayer_pump_counter::hooks},
+    FixModule{"multiplayer_oos_donor", "Select the desync recovery donor among present players",
+              multiplayer_oos_donor::check, multiplayer_oos_donor::hooks},
     FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
