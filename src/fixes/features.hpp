@@ -32,7 +32,8 @@ inline constexpr Feature features[]{
     {"multiplayer_diagnostics", FeatureTarget::proxy, {}, {}, false},
     {"multiplayer_endpoint_identity", FeatureTarget::proxy},
     {"multiplayer_event_batch", FeatureTarget::proxy, {"multiplayer_callback_lifetime"}},
-    {"multiplayer_group_cache"},
+    // Local: only changes what this PC sends; receivers are unchanged.
+    {"multiplayer_group_cache", FeatureTarget::none, {}, {}, false},
     {"multiplayer_handle_uniqueness", FeatureTarget::sdk},
     {"multiplayer_host_roles", FeatureTarget::net},
     {"multiplayer_invitation_intent", FeatureTarget::proxy},
@@ -48,7 +49,9 @@ inline constexpr Feature features[]{
     {"multiplayer_member_removed", FeatureTarget::proxy},
     {"multiplayer_mod_description", FeatureTarget::proxy},
     {"multiplayer_name_slot", FeatureTarget::proxy},
-    {"multiplayer_offline_check", FeatureTarget::net},
+    // Local: only decides when this PC removes itself; no message or simulation change.
+    {"multiplayer_offline_check", FeatureTarget::net, {}, {}, false},
+    // Required: every peer must choose the same desync recovery donor.
     {"multiplayer_oos_donor"},
     {"multiplayer_owner_guard", FeatureTarget::proxy},
     {"multiplayer_pump_counter"},
@@ -64,15 +67,18 @@ inline constexpr Feature features[]{
     {"multiplayer_rejected_leave", FeatureTarget::proxy},
     {"multiplayer_rejected_lock", FeatureTarget::proxy},
     {"multiplayer_rejected_update", FeatureTarget::proxy},
-    {"multiplayer_rejoin_cache", FeatureTarget::proxy},
+    // Local: only changes how many own broadcasts this PC replays after a rejoin.
+    {"multiplayer_rejoin_cache", FeatureTarget::proxy, {}, {}, false},
     {"multiplayer_rejoin_guard", FeatureTarget::proxy, {"multiplayer_lifecycle"}},
+    // Required: mixed timeouts let one PC keep a player that another already removed.
     {"multiplayer_rejoin_window", FeatureTarget::net},
     {"multiplayer_reserved_sentinel", FeatureTarget::proxy},
     {"multiplayer_saved_transition", FeatureTarget::proxy},
     {"multiplayer_search_failure", FeatureTarget::proxy, {}, {"multiplayer_search_recovery"}},
     {"multiplayer_search_recovery", FeatureTarget::proxy, {"multiplayer_event_batch"}},
     {"multiplayer_session_failure", FeatureTarget::proxy},
-    {"multiplayer_stall_guard", FeatureTarget::net},
+    // Local: only delays this PC's own peer check by one call after a local stall.
+    {"multiplayer_stall_guard", FeatureTarget::net, {}, {}, false},
     {"multiplayer_start_attempt", FeatureTarget::proxy},
     {"multiplayer_text_transport", FeatureTarget::proxy,
         {"multiplayer_lobby_admission", "multiplayer_update_completion", "multiplayer_lifecycle",
