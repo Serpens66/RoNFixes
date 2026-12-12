@@ -29,7 +29,7 @@ add_library(ronfixes_fix_common STATIC src/fixes/setupwin_save_load/module.cpp)
 target_link_libraries(ronfixes_fix_common PUBLIC RONModBase::SDK)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_ready_slot_guard/module.cpp src/fixes/multiplayer_pump_counter/module.cpp)
-target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_oos_donor/module.cpp src/fixes/multiplayer_group_cache/module.cpp src/fixes/multiplayer_drop_consensus/module.cpp src/fixes/multiplayer_city_gather/module.cpp src/fixes/multiplayer_drop_resend/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_oos_donor/module.cpp src/fixes/multiplayer_group_cache/module.cpp src/fixes/multiplayer_drop_consensus/module.cpp src/fixes/multiplayer_city_gather/module.cpp src/fixes/multiplayer_drop_resend/module.cpp src/fixes/multiplayer_vote_timer/module.cpp src/fixes/multiplayer_script_seed/module.cpp src/fixes/multiplayer_rng_checksum/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_mod_description/module.cpp src/fixes/multiplayer_mod_description/routing.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_lobby_initialization/module.cpp src/fixes/multiplayer_join_failure/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/farther_zoom/module.cpp src/fixes/input/module.cpp src/fixes/graphics_device_diagnostics/module.cpp)
@@ -109,6 +109,7 @@ target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
   src/fixes/multiplayer_offline_check/module.cpp
   src/fixes/multiplayer_rejoin_window/module.cpp
   src/fixes/multiplayer_stall_guard/module.cpp
+  src/fixes/multiplayer_rejoin_chain/module.cpp
   src/fixes/multiplayer_departure_identity/module.cpp
   src/fixes/multiplayer_endpoint_identity/module.cpp
   src/fixes/multiplayer_capacity/module.cpp
@@ -178,6 +179,13 @@ if(BUILD_TESTING)
   if(RONFIXES_GAME_DIR)
     add_test(NAME multiplayer_oos_donor_exe COMMAND RoNFixesOosDonorTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
     set_tests_properties(multiplayer_oos_donor_exe PROPERTIES LABELS "game")
+  endif()
+  add_executable(RoNFixesFollowupFixesTests tests/followup_fixes_tests.cpp src/fixes/multiplayer_rejoin_chain/module.cpp)
+  target_link_options(RoNFixesFollowupFixesTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+  add_test(NAME multiplayer_followup_fixes COMMAND RoNFixesFollowupFixesTests)
+  if(RONFIXES_GAME_DIR)
+    add_test(NAME multiplayer_followup_fixes_binaries COMMAND RoNFixesFollowupFixesTests "${RONFIXES_GAME_DIR}/riseofnations.exe" "${RONFIXES_GAME_DIR}/CrossplayProxy.dll")
+    set_tests_properties(multiplayer_followup_fixes_binaries PROPERTIES LABELS "game")
   endif()
   add_executable(RoNFixesDropResendTests tests/drop_resend_tests.cpp)
   target_link_options(RoNFixesDropResendTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")

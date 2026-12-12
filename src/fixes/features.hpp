@@ -77,11 +77,17 @@ inline constexpr Feature features[]{
     {"multiplayer_rejected_update", FeatureTarget::proxy},
     // Local: only changes how many own broadcasts this PC replays after a rejoin.
     {"multiplayer_rejoin_cache", FeatureTarget::proxy, {}, {}, false},
+    // Local: only stops duplicate rejoin attempts of this PC.
+    {"multiplayer_rejoin_chain", FeatureTarget::proxy, {}, {}, false},
     {"multiplayer_rejoin_guard", FeatureTarget::proxy, {"multiplayer_lifecycle"}},
     // Required: mixed timeouts let one PC keep a player that another already removed.
     {"multiplayer_rejoin_window", FeatureTarget::net},
     {"multiplayer_reserved_sentinel", FeatureTarget::proxy},
+    // Required: changes the sent checksum totals; a mixed setting reports a desync.
+    {"multiplayer_rng_checksum"},
     {"multiplayer_saved_transition", FeatureTarget::proxy},
+    // Required: a deterministic script seed changes the simulation of every peer.
+    {"multiplayer_script_seed"},
     {"multiplayer_search_failure", FeatureTarget::proxy, {}, {"multiplayer_search_recovery"}},
     {"multiplayer_search_recovery", FeatureTarget::proxy, {"multiplayer_event_batch"}},
     {"multiplayer_session_failure", FeatureTarget::proxy},
@@ -95,6 +101,8 @@ inline constexpr Feature features[]{
     {"multiplayer_tick_wrap", FeatureTarget::net},
     {"multiplayer_timeout_identity", FeatureTarget::net},
     {"multiplayer_update_completion", FeatureTarget::proxy, {"multiplayer_lifecycle"}},
+    // Local: only this PC's vote timer; decisions are aligned by multiplayer_drop_decision.
+    {"multiplayer_vote_timer", FeatureTarget::none, {}, {}, false},
 };
 
 inline constexpr std::size_t feature_count = std::size(features);

@@ -42,6 +42,10 @@
 #include "fixes/multiplayer_drop_consensus/module.hpp"
 #include "fixes/multiplayer_city_gather/module.hpp"
 #include "fixes/multiplayer_drop_resend/module.hpp"
+#include "fixes/multiplayer_vote_timer/module.hpp"
+#include "fixes/multiplayer_script_seed/module.hpp"
+#include "fixes/multiplayer_rng_checksum/module.hpp"
+#include "fixes/multiplayer_rejoin_chain/module.hpp"
 #include "fixes/multiplayer_stall_guard/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
@@ -106,6 +110,12 @@ constexpr std::array game_modules{
               multiplayer_city_gather::check, multiplayer_city_gather::hooks},
     FixModule{"multiplayer_drop_resend", "Resend dropped players' packages with their original payload",
               multiplayer_drop_resend::check, multiplayer_drop_resend::hooks},
+    FixModule{"multiplayer_vote_timer", "Wrap-safe drop vote timeout",
+              multiplayer_vote_timer::check, multiplayer_vote_timer::hooks},
+    FixModule{"multiplayer_script_seed", "Deterministic script rand_seed in multiplayer",
+              multiplayer_script_seed::check, multiplayer_script_seed::hooks},
+    FixModule{"multiplayer_rng_checksum", "Include the simulation RNG in the turn checksum",
+              multiplayer_rng_checksum::check, multiplayer_rng_checksum::hooks},
     FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
@@ -255,6 +265,11 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
                 return rf::Status::unsupported_build;
             auto requests=rf::multiplayer_lock_order::hooks_at(reinterpret_cast<std::uintptr_t>(proxy));
             append_hooks(proxy_requests, "multiplayer_lock_order", std::move(requests), snapshot);
+        }
+        if(config.enabled("multiplayer_rejoin_chain")) {
+            if(!rf::multiplayer_rejoin_chain::supported(proxy_identity)) return rf::Status::unsupported_build;
+            append_hooks(proxy_requests, "multiplayer_rejoin_chain",
+                         rf::multiplayer_rejoin_chain::hooks_at(reinterpret_cast<std::uintptr_t>(proxy)), snapshot);
         }
         if(config.enabled("multiplayer_rejoin_cache")) {
             if(!rf::multiplayer_rejoin_window::supported_proxy(proxy_identity)) return rf::Status::unsupported_build;
