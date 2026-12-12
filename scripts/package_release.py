@@ -1,6 +1,7 @@
-"""Build Windows and Linux RoNFixes add-on archives from a clean CMake installation."""
+"""Package a staged RoNFixes install for manual or Steam Workshop distribution."""
 
 import argparse
+import configparser
 import gzip
 import hashlib
 import io
@@ -27,6 +28,61 @@ def installed_files(root):
     return files
 
 
+# The portable profile enables platform services as well as consumers. In a
+# Workshop package the base profile stays in charge of all platform services.
+BASE_OPTIONS = {
+    "additive_mods", "game_restart", "local_mod_scripts", "local_mod_startup",
+    "mod_observation", "mod_settings", "multiplayer_fingerprint", "multiplayer_mod_acquisition",
+}
+
+
+def workshop_files(root, version):
+    profile = configparser.ConfigParser(interpolation=None, delimiters=("=",),
+                                        empty_lines_in_values=False)
+    profile.optionxform = str
+    with (root / "RoNFixes.ini").open(encoding="utf-8-sig") as source:
+        profile.read_file(source)
+    if set(profile.sections()) != {"plugins", "fixes"} or profile.defaults():
+        raise ValueError("Expected the installed RoNFixes profile with [plugins] and [fixes]")
+
+    def options(section):
+        entries = dict(profile[section])
+        if any(not re.fullmatch(r"[a-z0-9_]{1,64}", key) or value not in {"true", "false"}
+               for key, value in entries.items()):
+            raise ValueError(f"Invalid option in [{section}]")
+        return entries
+
+    plugins = options("plugins")
+    fixes = {key: value for key, value in options("fixes").items() if key not in BASE_OPTIONS}
+    expected = {f"{key}.dll" for key in plugins}
+    installed = {path.name: path for path in (root / "plugins").iterdir()}
+    if not expected or expected != set(installed) or any(not path.is_file() for path in installed.values()):
+        raise ValueError("Plugin inventory must match the installed RoNFixes profile exactly")
+
+    lines = ["[package]", "format=1", "id=serp.ronfixes", f"version={version}",
+             "game_build=14787288", "sdk_abi=1", "", "[plugins]"]
+    lines.extend(f"{key}={value}" for key, value in plugins.items())
+    if fixes:
+        lines.extend(("", "[fixes]"))
+        lines.extend(f"{key}={value}" for key, value in fixes.items())
+    files = {"ronmodbase-workshop.ini": ("\r\n".join(lines) + "\r\n").encode("ascii")}
+    files.update({f"plugins/{name}": path.read_bytes() for name, path in installed.items()})
+    licenses = root / "licenses"
+    files.update({f"licenses/{path.relative_to(licenses).as_posix()}": path.read_bytes()
+                  for path in licenses.rglob("*") if path.is_file()})
+    if "licenses/RoNFixes-LICENSE.txt" not in files:
+        raise ValueError("The staged add-on is missing the RoNFixes license")
+    return files
+
+
+def write_workshop(files, output):
+    output.mkdir(parents=True, exist_ok=False)
+    for name, data in files.items():
+        path = output / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
 def archives(files):
     windows = io.BytesIO()
     with zipfile.ZipFile(windows, "w", compression=zipfile.ZIP_DEFLATED) as output:
@@ -50,12 +106,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install-directory", type=Path, required=True)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    output = parser.add_mutually_exclusive_group(required=True)
+    output.add_argument("--output", type=Path, help="New directory for the two manual archives")
+    output.add_argument("--workshop-dir", type=Path, help="New directory for the loose Workshop payload")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", args.version):
         parser.error("--version must have three numeric components")
-    if args.output.exists():
+    destination = args.workshop_dir or args.output
+    if destination.exists():
         parser.error("choose a new output directory")
+    if args.workshop_dir:
+        if len(args.version) > 80 or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.version):
+            parser.error("--version for Workshop must be canonical SemVer")
+        write_workshop(workshop_files(args.install_directory, args.version), args.workshop_dir)
+        print(args.workshop_dir)
+        return
     windows, linux = archives(installed_files(args.install_directory))
     release = f"RoNFixes-{args.version}"
     products = {f"{release}-Windows.zip": windows, f"{release}-Linux-Steam-Proton.tar.gz": linux}
