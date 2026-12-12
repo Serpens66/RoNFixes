@@ -38,6 +38,8 @@
 #include "fixes/multiplayer_lobby_initialization/module.hpp"
 #include "fixes/multiplayer_pump_counter/module.hpp"
 #include "fixes/multiplayer_oos_donor/module.hpp"
+#include "fixes/multiplayer_group_cache/module.hpp"
+#include "fixes/multiplayer_stall_guard/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
 #include "fixes/multiplayer_connection_deadline/module.hpp"
@@ -91,6 +93,8 @@ constexpr std::array game_modules{
               multiplayer_pump_counter::check, multiplayer_pump_counter::hooks},
     FixModule{"multiplayer_oos_donor", "Select the desync recovery donor among present players",
               multiplayer_oos_donor::check, multiplayer_oos_donor::hooks},
+    FixModule{"multiplayer_group_cache", "Keep the sent group cache when add_group adds nothing",
+              multiplayer_group_cache::check, multiplayer_group_cache::hooks},
     FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
@@ -424,6 +428,7 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             || (config.enabled("multiplayer_tick_wrap") && !rf::multiplayer_tick_wrap::supported(net_identity))
             || (config.enabled("multiplayer_offline_check") && !rf::multiplayer_offline_check::supported(net_identity))
             || (config.enabled("multiplayer_rejoin_window") && !rf::multiplayer_rejoin_window::supported_net(net_identity))
+            || (config.enabled("multiplayer_stall_guard") && !rf::multiplayer_stall_guard::supported(net_identity))
             || (config.enabled("multiplayer_cache_replay") && !rf::multiplayer_cache_replay::supported(net_identity))
             || (config.enabled("multiplayer_cache_session_reset") && !rf::multiplayer_cache_session_reset::supported(net_identity))
             || (config.enabled("multiplayer_host_roles") && (!rf::multiplayer_host_roles::supported_net(net_identity) || !rf::multiplayer_host_roles::supported_rise(identity)))
@@ -457,6 +462,10 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
         if(config.enabled("multiplayer_rejoin_window")) {
             auto requests=rf::multiplayer_rejoin_window::net_hooks_at(reinterpret_cast<std::uintptr_t>(net));
             append_hooks(net_requests, "multiplayer_rejoin_window", std::move(requests), snapshot);
+        }
+        if(config.enabled("multiplayer_stall_guard")) {
+            auto requests=rf::multiplayer_stall_guard::hooks_at(reinterpret_cast<std::uintptr_t>(net));
+            append_hooks(net_requests, "multiplayer_stall_guard", std::move(requests), snapshot);
         }
         if(config.enabled("multiplayer_timeout_identity")) {
             auto requests=rf::multiplayer_timeout_identity::hooks_at(reinterpret_cast<std::uintptr_t>(net));
@@ -547,6 +556,7 @@ void Prepared::log_active(Log& log) const {
     if(config.enabled("multiplayer_session_failure")) log.write("multiplayer_session_failure: active");
     if(config.enabled("multiplayer_context_retention")) log.write("multiplayer_context_retention: active; timed-out context addresses reserved until process exit");
     if(config.enabled("multiplayer_tick_wrap")) log.write("multiplayer_tick_wrap: active; wrap-safe pulse and timeout comparisons");
+    if(config.enabled("multiplayer_stall_guard")) log.write("multiplayer_stall_guard: active; first check after a local stall over 3 s waits for queued pulses");
     if(config.enabled("multiplayer_rejoin_window")) log.write("multiplayer_rejoin_window: active; peer timeout 60 s, local offline window 55 s; all players need the same setting");
     if(config.enabled("multiplayer_rejoin_cache")) log.write("multiplayer_rejoin_cache: active; 8 cached command broadcasts for the rejoin flush");
     if(config.enabled("multiplayer_offline_check")) log.write("multiplayer_offline_check: active; remote pulses since check start count as connectivity besides WinINet");

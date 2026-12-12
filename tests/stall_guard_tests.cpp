@@ -1,0 +1,164 @@
+// Game-backed test for multiplayer_stall_guard. Loads the supported CrossplayNetLib.dll and calls the
+// original CrossplayNetLibSys::check_pulse (RVA 0x1a2e0) repeatedly on one synthetic system object with a
+// redirected clock, without and with the fix (also together with multiplayer_tick_wrap). A test-only
+// hook at 0x1a62c records the native timeout list and skips its teardown path.
+#include "fixes/multiplayer_stall_guard/module.hpp"
+#include "fixes/multiplayer_tick_wrap/module.hpp"
+#include <windows.h>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using byte = unsigned char;
+byte* net;
+std::uint32_t clock_value;
+int allow = 0x40;
+int timed_out_count;
+bool remote_timed_out;
+
+void check(bool ok, const std::string& what) { if (!ok) throw std::runtime_error(what); }
+template<class T> T& field(void* p, unsigned offset) { return *reinterpret_cast<T*>(static_cast<byte*>(p) + offset); }
+ULONGLONG __stdcall clock_now() { return clock_value; }
+BOOL __stdcall offline(LPDWORD flags, DWORD) { if (flags) *flags = 0; return FALSE; }
+int __fastcall status(void*, void*) { return 2; }
+int __fastcall allow_timeout(void*, void*) { return allow; }
+void __fastcall log_line(void*, void*, void*) {}
+
+void record_timeouts(safetyhook::Context& context) {
+    timed_out_count = static_cast<int>(context.edi);
+    remote_timed_out = false;
+    const auto* indices = *reinterpret_cast<std::uint32_t* const*>(context.ebp - 0x68);
+    for (int i = 0; i < timed_out_count; ++i) remote_timed_out |= indices[i] == 1;
+    context.eip = reinterpret_cast<std::uintptr_t>(net) + 0x1a854;
+}
+
+void redirect_import(unsigned rva, void* target) {
+    DWORD old{};
+    check(VirtualProtect(net + rva, 4, PAGE_READWRITE, &old) != 0, "unprotect import");
+    field<void*>(net, rva) = target;
+    check(VirtualProtect(net + rva, 4, old, &old) != 0, "protect import");
+}
+
+struct World {
+    alignas(16) byte sys[0x400]{};
+    alignas(16) byte players[2][0xac]{};
+};
+
+void setup(World& w, void** vtable, void* service) {
+    std::memset(&w, 0, sizeof w);
+    field<void**>(w.sys, 0) = vtable;
+    field<unsigned>(w.sys, 4) = 2;
+    for (unsigned i = 0; i < 2; ++i) {
+        field<void*>(w.players[i], 0) = net + 0x77c98;
+        field<unsigned>(w.players[i], 0x20) = i == 0 ? 4u : 0u;
+        field<void*>(w.sys, 8 + 4 * i) = w.players[i];
+    }
+    field<void*>(w.sys, 0x28) = w.players[0];
+    field<unsigned>(w.sys, 0x58) = 0x40;
+    field<void*>(w.sys, 0xcc) = service;
+    field<unsigned>(w.sys, 0x26c) = 20000;
+}
+
+// One frame: own pulse refreshed by loopback, no send, then check_pulse. Returns: -1 checks skipped.
+int frame(World& w, std::uint32_t now, std::uint32_t remote_pulse) {
+    clock_value = now;
+    field<unsigned>(w.players[0], 0xa0) = now;
+    field<unsigned>(w.players[1], 0xa0) = remote_pulse;
+    field<unsigned>(w.sys, 0x2dc) = now;
+    timed_out_count = -1;
+    remote_timed_out = false;
+    reinterpret_cast<void(__thiscall*)(void*)>(net + 0x1a2e0)(w.sys);
+    return timed_out_count < 0 ? -1 : (remote_timed_out ? 1 : 0);
+}
+}
+
+int main(int argc, char** argv) {
+    try {
+        check(argc == 2, "usage: RoNFixesStallGuardTests <CrossplayNetLib.dll>");
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        const auto path = std::filesystem::canonical(argv[1]);
+        const auto identity = rf::inspect_binary(path);
+        check(rf::multiplayer_stall_guard::supported(identity), "NetLib identity");
+        net = reinterpret_cast<byte*>(LoadLibraryExW(path.c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS));
+        check(net != nullptr, "load NetLib");
+        redirect_import(0x6f050, reinterpret_cast<void*>(clock_now));
+        redirect_import(0x6f198, reinterpret_cast<void*>(offline));   // deterministic WinINet "offline"
+        static void* vtable[0x100];
+        std::memcpy(vtable, net + 0x7637c, sizeof vtable);
+        vtable[0x4c / 4] = reinterpret_cast<void*>(allow_timeout);
+        vtable[0xb4 / 4] = reinterpret_cast<void*>(log_line);
+        static void* service_table[8]{};
+        service_table[7] = reinterpret_cast<void*>(status);
+        static void* service = service_table;
+
+        check(std::memcmp(net + 0x1a36b, "\x80\xbe\x40\x03\x00\x00\x00", 7) == 0, "continuation 0x1a36b");
+        check(std::memcmp(net + 0x1a88a, "\x5b", 1) == 0, "native skip exit 0x1a88a pops EBX");
+
+        rf::HookManager hooks(net, identity.image_size);
+        hooks.install("test_record_timeouts", std::vector<rf::HookRequest>{
+            {"record_timeouts", 0x1a62c, {0x33, 0xdb, 0x85, 0xff, 0x0f, 0x8e, 0x1e, 0x02, 0x00, 0x00},
+             rf::HookKind::mid_hook, reinterpret_cast<void*>(record_timeouts)}});
+        const auto fix = rf::multiplayer_stall_guard::hooks_at(reinterpret_cast<std::uintptr_t>(net));
+        unsigned passed = 0;
+        constexpr std::uint32_t t0 = 0xffffffffu - 10000;   // the 25 s stall crosses the tick rollover
+        for (int variant = 0; variant < 3; ++variant) {
+            if (variant == 1) hooks.install("stall_guard", fix);
+            if (variant == 2) hooks.install("tick_wrap", rf::multiplayer_tick_wrap::hooks_at(reinterpret_cast<std::uintptr_t>(net)));
+            const bool fixed = variant != 0;
+            const std::string tag = fixed ? " (fixed)" : " (vanilla)";
+            if (variant == 0) {
+                // Vanilla compares unsigned without tick_wrap; use a stall without rollover.
+                World w; setup(w, vtable, &service);
+                check(frame(w, 100000, 99000) == 0, "before stall" + tag);
+                check(frame(w, 125000, 100000) == 1, "first frame after 25 s stall removes the peer" + tag);
+                ++passed; continue;
+            }
+            World w; setup(w, vtable, &service);
+            const std::uint32_t base = variant == 2 ? t0 : 100000;
+            check(frame(w, base, base - 1000) == 0, "before stall" + tag);
+            check(frame(w, base + 25000, base) == -1, "first frame after 25 s stall skips the checks" + tag);
+            check(frame(w, base + 25016, base + 25010) == 0, "queued pulse delivered by Tick keeps the peer" + tag);
+            check(frame(w, base + 25032, base + 25010) == 0, "normal frame" + tag);
+            // A peer that really went silent is removed on the next regular frame.
+            World s; setup(s, vtable, &service);
+            check(frame(s, base, base - 1000) == 0, "silent: before" + tag);
+            check(frame(s, base + 25000, base) == -1, "silent: stall frame skipped" + tag);
+            check(frame(s, base + 25016, base) == 1, "silent: removed one frame later" + tag);
+            // Short gaps do not change anything.
+            World g; setup(g, vtable, &service);
+            check(frame(g, base, base - 1000) == 0 && frame(g, base + 2500, base - 21000) == 1, "short gap keeps native timeout" + tag);
+            // A running offline check restarts after a stall.
+            World o; setup(o, vtable, &service);
+            check(frame(o, base, base - 1000) == 0, "offline: before" + tag);
+            field<byte>(o.sys, 0x340) = 1;
+            field<unsigned>(o.sys, 0x344) = base - 1000;
+            field<unsigned>(o.sys, 0x34c) = base;
+            field<byte>(o.sys, 0x354) = 1;
+            check(frame(o, base + 20000, base + 19990) == -1 && field<unsigned>(o.sys, 0x344) == base + 20000,
+                  "offline check restarted at the stall" + tag);
+            check(frame(o, base + 20016, base + 20010) == 0 && field<int>(o.sys, 0x30) != 2, "no self removal" + tag);
+            // Timeouts disabled natively stay disabled.
+            World d; setup(d, vtable, &service);
+            allow = 0;
+            check(frame(d, base, base - 1000) == -1 && frame(d, base + 25000, base) == -1, "disabled timeouts" + tag);
+            allow = 0x40;
+            passed += 6;
+        }
+        hooks.remove("tick_wrap");
+        hooks.remove("stall_guard");
+        check(std::memcmp(net + 0x1a363, fix[0].expected.data(), fix[0].expected.size()) == 0, "restored gate");
+        hooks.remove("test_record_timeouts");
+        check(hooks.count() == 0, "all hooks removed");
+        std::cout << "PASS " << passed << " original check_pulse sequences (vanilla, fix, fix with tick_wrap); no game/network\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL " << error.what() << '\n';
+        return 1;
+    }
+}

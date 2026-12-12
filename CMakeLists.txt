@@ -29,7 +29,7 @@ add_library(ronfixes_fix_common STATIC src/fixes/setupwin_save_load/module.cpp)
 target_link_libraries(ronfixes_fix_common PUBLIC RONModBase::SDK)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_ready_slot_guard/module.cpp src/fixes/multiplayer_pump_counter/module.cpp)
-target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_oos_donor/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_oos_donor/module.cpp src/fixes/multiplayer_group_cache/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_mod_description/module.cpp src/fixes/multiplayer_mod_description/routing.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_lobby_initialization/module.cpp src/fixes/multiplayer_join_failure/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/farther_zoom/module.cpp src/fixes/input/module.cpp src/fixes/graphics_device_diagnostics/module.cpp)
@@ -108,6 +108,7 @@ target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
   src/fixes/multiplayer_tick_wrap/module.cpp
   src/fixes/multiplayer_offline_check/module.cpp
   src/fixes/multiplayer_rejoin_window/module.cpp
+  src/fixes/multiplayer_stall_guard/module.cpp
   src/fixes/multiplayer_departure_identity/module.cpp
   src/fixes/multiplayer_endpoint_identity/module.cpp
   src/fixes/multiplayer_capacity/module.cpp
@@ -177,6 +178,13 @@ if(BUILD_TESTING)
   if(RONFIXES_GAME_DIR)
     add_test(NAME multiplayer_oos_donor_exe COMMAND RoNFixesOosDonorTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
     set_tests_properties(multiplayer_oos_donor_exe PROPERTIES LABELS "game")
+  endif()
+  add_executable(RoNFixesGroupCacheTests tests/group_cache_tests.cpp)
+  target_link_options(RoNFixesGroupCacheTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+  add_test(NAME multiplayer_group_cache COMMAND RoNFixesGroupCacheTests)
+  if(RONFIXES_GAME_DIR)
+    add_test(NAME multiplayer_group_cache_exe COMMAND RoNFixesGroupCacheTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
+    set_tests_properties(multiplayer_group_cache_exe PROPERTIES LABELS "game")
   endif()
   add_executable(RoNFixesGraphicsDeviceDiagnosticsTests tests/graphics_device_diagnostics_tests.cpp)
   target_link_libraries(RoNFixesGraphicsDeviceDiagnosticsTests PRIVATE RONModBase::SDK)
@@ -296,6 +304,13 @@ if(BUILD_TESTING)
     target_link_options(RoNFixesRejoinWindowTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
     add_test(NAME multiplayer_rejoin_window COMMAND RoNFixesRejoinWindowTests "${RONFIXES_GAME_DIR}/CrossplayNetLib.dll" "${RONFIXES_GAME_DIR}/CrossplayProxy.dll")
     set_tests_properties(multiplayer_rejoin_window PROPERTIES LABELS "game")
+    add_executable(RoNFixesStallGuardTests tests/stall_guard_tests.cpp src/fixes/multiplayer_stall_guard/module.cpp src/fixes/multiplayer_tick_wrap/module.cpp)
+    target_sources(RoNFixesStallGuardTests PRIVATE "${RONMODBASE_SOURCE_DIR}/src/hooks/manager.cpp")
+    target_compile_definitions(RoNFixesStallGuardTests PRIVATE RONFIXES_TESTING=1)
+    target_link_libraries(RoNFixesStallGuardTests PRIVATE RONModBase::SDK)
+    target_link_options(RoNFixesStallGuardTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+    add_test(NAME multiplayer_stall_guard COMMAND RoNFixesStallGuardTests "${RONFIXES_GAME_DIR}/CrossplayNetLib.dll")
+    set_tests_properties(multiplayer_stall_guard PROPERTIES LABELS "game")
     # Isolated candidate integration; not registered in the production runtime.
     # Native hook candidate: intentionally not yet linked into the production DLL/runtime.
     add_executable(RoNFixesSearchRecoveryNumericTests tests/search_recovery_numeric_tests.cpp src/fixes/multiplayer_search_recovery/module.cpp src/fixes/multiplayer_search_failure/module.cpp)
