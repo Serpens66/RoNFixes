@@ -45,6 +45,7 @@
 #include "fixes/multiplayer_timeout_identity/module.hpp"
 #include "fixes/multiplayer_tick_wrap/module.hpp"
 #include "fixes/multiplayer_offline_check/module.hpp"
+#include "fixes/multiplayer_rejoin_window/module.hpp"
 #include "fixes/multiplayer_cache_replay/module.hpp"
 #include "fixes/multiplayer_cache_session_reset/module.hpp"
 #include "fixes/multiplayer_endpoint_identity/module.hpp"
@@ -240,6 +241,11 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             auto requests=rf::multiplayer_lock_order::hooks_at(reinterpret_cast<std::uintptr_t>(proxy));
             append_hooks(proxy_requests, "multiplayer_lock_order", std::move(requests), snapshot);
         }
+        if(config.enabled("multiplayer_rejoin_cache")) {
+            if(!rf::multiplayer_rejoin_window::supported_proxy(proxy_identity)) return rf::Status::unsupported_build;
+            append_hooks(proxy_requests, "multiplayer_rejoin_cache",
+                         rf::multiplayer_rejoin_window::proxy_hooks_at(reinterpret_cast<std::uintptr_t>(proxy)), snapshot);
+        }
         if(config.enabled("multiplayer_endpoint_identity")) {
             HMODULE pinned_proxy{};
             if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -417,6 +423,7 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             || (config.enabled("multiplayer_timeout_identity") && !rf::multiplayer_timeout_identity::supported(net_identity))
             || (config.enabled("multiplayer_tick_wrap") && !rf::multiplayer_tick_wrap::supported(net_identity))
             || (config.enabled("multiplayer_offline_check") && !rf::multiplayer_offline_check::supported(net_identity))
+            || (config.enabled("multiplayer_rejoin_window") && !rf::multiplayer_rejoin_window::supported_net(net_identity))
             || (config.enabled("multiplayer_cache_replay") && !rf::multiplayer_cache_replay::supported(net_identity))
             || (config.enabled("multiplayer_cache_session_reset") && !rf::multiplayer_cache_session_reset::supported(net_identity))
             || (config.enabled("multiplayer_host_roles") && (!rf::multiplayer_host_roles::supported_net(net_identity) || !rf::multiplayer_host_roles::supported_rise(identity)))
@@ -444,6 +451,12 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
         if(config.enabled("multiplayer_offline_check")) {
             auto requests=rf::multiplayer_offline_check::hooks_at(reinterpret_cast<std::uintptr_t>(net));
             append_hooks(net_requests, "multiplayer_offline_check", std::move(requests), snapshot);
+        }
+        // Separate sites in the constructor, close and check_pulse; no overlap with tick_wrap,
+        // offline_check, timeout_identity or the cache_replay constructor entry hook.
+        if(config.enabled("multiplayer_rejoin_window")) {
+            auto requests=rf::multiplayer_rejoin_window::net_hooks_at(reinterpret_cast<std::uintptr_t>(net));
+            append_hooks(net_requests, "multiplayer_rejoin_window", std::move(requests), snapshot);
         }
         if(config.enabled("multiplayer_timeout_identity")) {
             auto requests=rf::multiplayer_timeout_identity::hooks_at(reinterpret_cast<std::uintptr_t>(net));
@@ -534,6 +547,8 @@ void Prepared::log_active(Log& log) const {
     if(config.enabled("multiplayer_session_failure")) log.write("multiplayer_session_failure: active");
     if(config.enabled("multiplayer_context_retention")) log.write("multiplayer_context_retention: active; timed-out context addresses reserved until process exit");
     if(config.enabled("multiplayer_tick_wrap")) log.write("multiplayer_tick_wrap: active; wrap-safe pulse and timeout comparisons");
+    if(config.enabled("multiplayer_rejoin_window")) log.write("multiplayer_rejoin_window: active; peer timeout 60 s, local offline window 55 s; all players need the same setting");
+    if(config.enabled("multiplayer_rejoin_cache")) log.write("multiplayer_rejoin_cache: active; 8 cached command broadcasts for the rejoin flush");
     if(config.enabled("multiplayer_offline_check")) log.write("multiplayer_offline_check: active; remote pulses since check start count as connectivity besides WinINet");
     if(config.enabled("multiplayer_host_roles")) {
         log.write("multiplayer_host_roles: active; owner publication and native player/system roles reconciled");
@@ -578,6 +593,14 @@ std::uint32_t __stdcall start(const RoNFixesPluginHostV1* host) noexcept {
     try {
         Log log(host->log_path);
         prepared->log_active(log);
+        // The NetLib object already exists when the hooks are installed; its timeout was written
+        // before the constructor hook. Apply the longer timeout once through the native setter.
+        if (prepared->config.enabled("multiplayer_rejoin_window")) {
+            const auto net = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(L"CrossplayNetLib.dll"));
+            const bool applied = net && rf::multiplayer_rejoin_window::apply_to_current(net);
+            log.write(applied ? "multiplayer_rejoin_window: current NetLib timeout set to 60000 ms"
+                              : "multiplayer_rejoin_window: no NetLib object yet; constructor hook applies 60000 ms");
+        }
     } catch (...) {
         return static_cast<std::uint32_t>(Status::internal_error);
     }
