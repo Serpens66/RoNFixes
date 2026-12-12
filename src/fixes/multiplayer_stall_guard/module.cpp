@@ -1,19 +1,25 @@
 #include "module.hpp"
+#include <algorithm>
 #include <cstring>
 
-// NetDaemon::process_all (EXE 0x551300) runs the NetLib process loop, and with it check_pulse, before
-// Crossplay Tick delivers the Party messages that arrived meanwhile. After a stall of the game thread
-// (autosave, disk, device reset, an unpumped load section) check_pulse therefore judges peers by pulse
-// times from before the stall and can remove all of them, although their pulses are already queued.
-// This hook at the timeout gate of check_pulse (net 0x1a363) skips the peer and offline checks for the
-// first call after a gap longer than stall_ms; Tick delivers the queued pulses right after it. A
-// running offline check restarts, because a local stall says nothing about the connection. Peers that
-// really went silent are still removed one call later.
+// NetDaemon::process_all (EXE 0x551300) calls NetDaemon::process in a loop, once per received message,
+// and each call runs check_pulse first; only after the loop does Crossplay Tick deliver the Party
+// messages that arrived meanwhile. After a stall of the game thread (autosave, disk, device reset, an
+// unpumped load section) every check_pulse of that loop judges peers by pulse times from before the
+// stall and can remove all of them, although their pulses are already queued.
+// This hook at the timeout gate of check_pulse (net 0x1a363) treats a gap of more than stall_ms since
+// the previous call as a local stall and removes its duration from the clock instead: every player's
+// last pulse and the start of a running offline check move forward by the gap. Peers keep the age they
+// had before the stall, so peers that really went silent are still removed at their native deadline,
+// and a running offline check keeps its progress.
 namespace rf::multiplayer_stall_guard {
 namespace {
 std::uintptr_t net_base;
 std::uintptr_t last_sys;
 std::uint32_t last_call;
+
+std::uint32_t read_u32(std::uintptr_t a) { std::uint32_t v; std::memcpy(&v, reinterpret_cast<const void*>(a), 4); return v; }
+void add_u32(std::uintptr_t a, std::uint32_t delta) { const auto v = read_u32(a) + delta; std::memcpy(reinterpret_cast<void*>(a), &v, 4); }
 
 void gate(safetyhook::Context& context) {
     // EAX = allow_timeout flag (0 skips the checks natively), EBX = current tick, ESI = system.
@@ -23,11 +29,13 @@ void gate(safetyhook::Context& context) {
     last_sys = context.esi;
     last_call = now;
     if (context.eax != 0 && seen && gap > stall_ms) {
-        std::uint8_t active;
-        std::memcpy(&active, reinterpret_cast<const void*>(context.esi + 0x340), sizeof active);
-        if (active) std::memcpy(reinterpret_cast<void*>(context.esi + 0x344), &now, sizeof now);
-        context.eip = net_base + 0x1a88a;   // native "timeouts disabled" exit
-        return;
+        const auto sys = context.esi;
+        const auto count = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(read_u32(sys + 4)), 0, 8));
+        for (std::uint32_t i = 0; i < count; ++i)
+            if (const auto player = read_u32(sys + 8 + 4 * i)) add_u32(player + 0xa0, gap);   // last pulse
+        std::uint8_t offline_active;
+        std::memcpy(&offline_active, reinterpret_cast<const void*>(sys + 0x340), 1);
+        if (offline_active) add_u32(sys + 0x344, gap);                                       // offline check start
     }
     context.eip = net_base + (context.eax != 0 ? 0x1a36b : 0x1a88a);
 }

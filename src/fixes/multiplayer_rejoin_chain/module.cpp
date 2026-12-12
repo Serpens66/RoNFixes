@@ -9,6 +9,10 @@
 // after every failure and the chains multiply. This hook skips that path while a rejoin is running.
 // A stale flag from an earlier session (vanilla never clears it on reset) is recognised by its loss time
 // outside the window, so the first rejoin of a new outage is unaffected. Local: only this PC's attempts.
+// Effect: the 60 s rejoin window counts from the first loss, after which PartyNetworkRejoin gives up and
+// disconnects for good (vanilla kept retrying because every failure reset the loss time). Residual case
+// without multiplayer_rejoin_guard: a chain that ends without a result callback can leave the flag set,
+// so a new loss within 60 s of the old one starts no rejoin; the guard clears the flag on reset.
 namespace rf::multiplayer_rejoin_chain {
 namespace {
 std::uintptr_t proxy_base;

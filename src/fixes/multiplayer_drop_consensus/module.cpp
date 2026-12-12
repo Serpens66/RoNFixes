@@ -52,6 +52,8 @@ void record_decision(safetyhook::Context& context) {
     // ESI = message [0x0e, option], EAX = sender NetPlayer (including the own loopback copy).
     const int slot = slot_of(context.eax);
     if (slot < 0 || received_count == received.size()) return;
+    // Duplicates of the same sender add nothing; only its first decision of the round counts.
+    for (std::size_t i = 0; i < received_count; ++i) if (received[i].slot == slot) return;
     const auto option = static_cast<int>(*reinterpret_cast<const std::int8_t*>(context.esi + 1));
     received[received_count++] = {slot, option, is_observer(context.eax)};
 }
@@ -79,6 +81,8 @@ void check_quorum(safetyhook::Context&) {
     if (!console || !read_u32(image_base + game_pointer_rva)) return;
     const int self = static_cast<int>(read_u32(console + 0x2a0));
     if (self < 0 || self > 7) return;
+    std::array<std::uint8_t, 8> all_flags{};
+    std::memcpy(all_flags.data(), reinterpret_cast<const void*>(image_base + drop_flags_rva), 8);
     std::uint8_t present = 0;
     for (int s = 0; s < 8; ++s) {
         const auto player = slot_player(s);
@@ -100,7 +104,7 @@ void check_quorum(safetyhook::Context&) {
         }
         if (!first_foreign_flag[x]) { first_foreign_flag[x] = now; continue; }
         if (now - first_foreign_flag[x] < grace) continue;
-        if (!quorum_reached({flags, x, self, present})) continue;
+        if (!quorum_reached({all_flags, x, self, present})) continue;
         first_foreign_flag[x] = 0;
         // Native path: sets the own bit, sends DropFlag 0x1d; the consensus below then completes.
         using Timeout = void(__thiscall*)(std::uintptr_t, std::uintptr_t);
@@ -119,11 +123,17 @@ int chosen_option(std::span<const Decision> decisions) {
 }
 
 bool quorum_reached(const QuorumInput& in) {
+    if (in.self < 0 || in.self > 7 || in.target < 0 || in.target > 7) return false;
+    if (!(in.present_players & (1u << in.self))) return false;      // observers do not decide drops
+    const auto target_flags = in.flags[in.target];
     unsigned total = 0, flagged = 0;
     for (int s = 0; s < 8; ++s) {
         if (s == in.target || !(in.present_players & (1u << s))) continue;
         ++total;
-        if (s != in.self && (in.flags & (1u << s))) ++flagged;
+        if (s == in.self || !(target_flags & (1u << s))) continue;
+        // Mutual flags: the reporter s and the target lost only each other. Take over the higher slot.
+        if ((in.flags[s] & (1u << in.target)) && in.target < s) return false;
+        ++flagged;
     }
     return total > 0 && flagged > 0 && flagged * 2 >= total;
 }

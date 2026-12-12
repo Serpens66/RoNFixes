@@ -14,8 +14,8 @@ struct VoteInput {
 };
 
 // Majority of present human slots with a received checksum, lowest slot on ties.
-// Falls back to the host, then to the lowest present slot. Never returns a player
-// that is not in the live NetLib list; returns null only when the list is empty.
+// Falls back to the host, then to the lowest present slot, then to the lowest occupied
+// slot and the host pointer as given; returns null only when all of these are missing.
 const void* select_donor(const VoteInput& input);
 
 ModuleCheck check(const BuildIdentity&);

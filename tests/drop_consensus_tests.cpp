@@ -6,6 +6,7 @@
 #include "fixes/multiplayer_drop_consensus/module.hpp"
 #include <windows.h>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
@@ -33,14 +34,25 @@ void logic() {
     check(chosen_option(std::vector<Decision>{{0, -1, false}, {2, 3, false}}) == 3, "negative option ignored");
     check(chosen_option(std::vector<Decision>{{1, 3, false}, {1, 3, false}}) == 3, "duplicates");
 
-    // Quorum: present players as a bit mask, target X excluded, own slot never counts as flagged.
-    check(quorum_reached({0b0001, 2, 1, 0b0111}), "3 players: other peer flagged X (1 of 2)");
-    check(!quorum_reached({0b0000, 2, 1, 0b0111}), "nobody flagged");
-    check(!quorum_reached({0b0010, 2, 1, 0b0111}), "own bit does not count");
-    check(!quorum_reached({0b0001, 3, 1, 0b1111}), "4 players: 1 of 3 is no quorum");
-    check(quorum_reached({0b0101, 3, 1, 0b1111}), "4 players: 2 of 3");
-    check(!quorum_reached({0b1000, 3, 1, 0b1111}), "target's own bit does not count");
-    check(!quorum_reached({0b0001, 2, 1, 0b0110}), "flag from an absent slot does not count");
+    // Quorum: flags[x] bit s = slot s flagged x; present players as a bit mask; self never counts.
+    using F = std::array<std::uint8_t, 8>;
+    const auto with = [](int target, std::uint8_t bits, F f = {}) { f[target] = bits; return f; };
+    check(quorum_reached({with(2, 0b0001), 2, 1, 0b0111}), "3 players: A flagged X, X did not flag A");
+    check(!quorum_reached({with(2, 0b0000), 2, 1, 0b0111}), "nobody flagged");
+    check(!quorum_reached({with(2, 0b0010), 2, 1, 0b0111}), "own bit does not count");
+    check(!quorum_reached({with(3, 0b0001), 3, 1, 0b1111}), "4 players: 1 of 3 is no quorum");
+    check(quorum_reached({with(3, 0b0101), 3, 1, 0b1111}), "4 players: 2 of 3");
+    check(!quorum_reached({with(3, 0b1000), 3, 1, 0b1111}), "target's own bit does not count");
+    check(!quorum_reached({with(2, 0b0001), 2, 1, 0b0110}), "flag from an absent slot does not count");
+    // Review finding: A(0)-X(2) link lost, both flag each other; B(1) must drop only one of them.
+    const F mutual = with(0, 0b0100, with(2, 0b0001));
+    check(quorum_reached({mutual, 2, 1, 0b0111}) && !quorum_reached({mutual, 0, 1, 0b0111}), "mutual pair: only the higher slot");
+    // 1v1 plus observer O(1): the observer never takes over a drop.
+    const F duel = with(0, 0b0100, with(2, 0b0001));
+    check(!quorum_reached({duel, 2, 1, 0b0101}) && !quorum_reached({duel, 0, 1, 0b0101}), "observer does not decide");
+    // 4 players: X(2) flagged by A (mutual pair, X is the higher slot) and by an uninvolved C(3).
+    const F four = with(0, 0b0100, with(2, 0b0001 | 0b1000));
+    check(quorum_reached({four, 2, 1, 0b1111}), "4 players: X(2) flagged by A (mutual) and C");
     std::cout << "PASS drop consensus logic: decision choice, order independence, observers, quorum\n";
 }
 

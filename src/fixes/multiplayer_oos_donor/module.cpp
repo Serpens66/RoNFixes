@@ -46,7 +46,10 @@ void select_recovery_donor(safetyhook::Context& context) {
     if (num_players > 2)
         for (std::uint32_t s = 0; s < max_players; ++s)
             input.checksums[s] = read_u32(image_base + checksums_rva + 4 * s);
-    context.esi = reinterpret_cast<std::uintptr_t>(select_donor(input));
+    auto donor = reinterpret_cast<std::uintptr_t>(select_donor(input));
+    // Never hand a null player to NetPlayer::get_name (the native crash); fall back to the local player.
+    if (!donor) donor = read_u32(netsys + 0x28);
+    context.esi = donor;
     context.eip = image_base + continuation_rva;
 }
 }
@@ -72,7 +75,10 @@ const void* select_donor(const VoteInput& input) {
     if (is_live(input.host)) return input.host;
     for (const auto* player : input.slot_players)
         if (is_live(player)) return player;
-    return input.live.empty() ? nullptr : input.live.front();
+    // Last resorts must not depend on the per-PC connection order of the live list.
+    for (const auto* player : input.slot_players)
+        if (player) return player;
+    return input.host;
 }
 
 ModuleCheck check(const BuildIdentity& identity) {

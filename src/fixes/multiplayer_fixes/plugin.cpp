@@ -584,6 +584,7 @@ void Prepared::log_active(Log& log) const {
     if(config.enabled("multiplayer_tick_wrap")) log.write("multiplayer_tick_wrap: active; wrap-safe pulse and timeout comparisons");
     if(config.enabled("multiplayer_stall_guard")) log.write("multiplayer_stall_guard: active; first check after a local stall over 3 s waits for queued pulses");
     if(config.enabled("multiplayer_rejoin_window")) log.write("multiplayer_rejoin_window: active; peer timeout 60 s, local offline window 55 s; all players need the same setting");
+    if(config.enabled("multiplayer_rejoin_chain")) log.write("multiplayer_rejoin_chain: active; one rejoin chain per outage, 60 s window from the first loss");
     if(config.enabled("multiplayer_rejoin_cache")) log.write("multiplayer_rejoin_cache: active; 8 cached command broadcasts for the rejoin flush");
     if(config.enabled("multiplayer_offline_check")) log.write("multiplayer_offline_check: active; remote pulses since check start count as connectivity besides WinINet");
     if(config.enabled("multiplayer_host_roles")) {

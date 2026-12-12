@@ -8,7 +8,9 @@
 // "start + 90000 - now == 0" with timeGetTime values. A vote started less than 90 s before the 32-bit
 // rollover (every 49.7 days of uptime) therefore expires at once and forces an early majority decision.
 // A start tick of 0 also doubles as "no vote running". These hooks use the unsigned elapsed time at the
-// three comparison sites and store a start tick of 0 as 1. Local: only this PC's timer decisions change.
+// three comparison sites and store a start tick of 0 as 0xffffffff. Local: only this PC's timer decisions
+// change. The countdown shown in MPDropWin (0x55b0b6, 0x55a5ef) still uses the native formula; near the
+// rollover only its display can be missing.
 namespace rf::multiplayer_vote_timer {
 namespace {
 constexpr std::uint32_t vote_start_rva = 0xaae3d4;   // drop_control.vote_start_time (VA 0xeae3d4)
@@ -35,7 +37,9 @@ void get_vote_time_remaining(safetyhook::Context& context) {
     context.eip = image_base + 0x558bc6;                                         // ret
 }
 void store_start(safetyhook::Context& context) {
-    if (context.eax == 0) context.eax = 1;   // 0 means "no vote"; the native store follows
+    // 0 means "no vote". Store 0xffffffff instead: the timer then runs at most 1 ms longer and, unlike
+    // 1, cannot look already expired while timeGetTime still returns 0. The native store follows.
+    if (context.eax == 0) context.eax = 0xffffffffu;
 }
 }
 

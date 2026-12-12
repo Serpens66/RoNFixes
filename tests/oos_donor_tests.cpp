@@ -83,9 +83,13 @@ void run_scenarios() {
     stale.slot_players[0] = &objects[0]; stale.slot_players[1] = &objects[5];
     stale.checksums = {1, 2, 2, 2, 0, 0, 0, 0};
     stale.live = only;
-    check(select_donor(stale) == &objects[0], "stale slot ignored");
+    check(select_donor(stale) == &objects[0], "stale slot ignored while a live slot exists");
     VoteInput empty;
-    check(select_donor(empty) == nullptr, "empty list");
+    check(select_donor(empty) == nullptr, "nothing known");
+    // Without live players the choice must not depend on the per-PC list order.
+    VoteInput unordered;
+    unordered.slot_players[3] = &objects[3]; unordered.slot_players[5] = &objects[5];
+    check(select_donor(unordered) == &objects[3], "lowest occupied slot without live list");
     std::cout << "PASS donor selection: " << std::size(scenarios) << " scenarios with native vote model, host and stale cases\n";
 }
 

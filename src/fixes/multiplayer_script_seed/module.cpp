@@ -20,7 +20,9 @@ void seed_from_time(safetyhook::Context& context) {
     const auto game = read_u32(image_base + game_pointer_rva);
     std::uint8_t flags = 0;
     if (game) std::memcpy(&flags, reinterpret_cast<const void*>(game + 0x820), 1);
-    if (!(flags & 4)) return;                       // not multiplayer: native timeGetTime call
+    // Bit 4: multiplayer; bit 0x10: playback (also skips checksums in issue_check_sums 0x54079f).
+    // A replay recorded with the fix must use the same deterministic seed when played back.
+    if (!(flags & (4 | 0x10))) return;              // single player: native timeGetTime call
     const auto random = read_u32(image_base + random_pointer_rva);
     if (!random) return;
     context.eax = next_seed(read_u32(random));

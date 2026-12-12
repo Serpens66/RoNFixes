@@ -7,6 +7,7 @@
 #include "fixes/multiplayer_rejoin_window/module.hpp"
 #include "fixes/multiplayer_offline_check/module.hpp"
 #include "fixes/multiplayer_tick_wrap/module.hpp"
+#include "fixes/multiplayer_stall_guard/module.hpp"
 #include <windows.h>
 #include <cmath>
 #include <cstdint>
@@ -140,6 +141,8 @@ void net_tests(const std::filesystem::path& path) {
         if (variant == 2) {
             hooks.install("tick_wrap", rf::multiplayer_tick_wrap::hooks_at(reinterpret_cast<std::uintptr_t>(net)));
             hooks.install("offline_check", rf::multiplayer_offline_check::hooks_at(reinterpret_cast<std::uintptr_t>(net)));
+            // All check_pulse hooks together: tick_wrap, offline_check, rejoin_window and stall_guard.
+            hooks.install("stall_guard", rf::multiplayer_stall_guard::hooks_at(reinterpret_cast<std::uintptr_t>(net)));
         }
         const bool fixed = variant != 0;
         for (const auto& c : cases) {
@@ -167,6 +170,7 @@ void net_tests(const std::filesystem::path& path) {
           "current object timeout");
     *slot = 0;
 
+    hooks.remove("stall_guard");
     hooks.remove("offline_check");
     hooks.remove("tick_wrap");
     hooks.remove("rejoin_window");
@@ -174,7 +178,7 @@ void net_tests(const std::filesystem::path& path) {
         check(std::memcmp(net + hook.rva, hook.expected.data(), hook.expected.size()) == 0, "restored " + hook.name);
     hooks.remove("test_record_timeouts");
     check(hooks.count() == 0, "all NetLib hooks removed");
-    std::cout << "PASS NetLib: " << passed << " original check_pulse cases (vanilla, fix, fix with tick_wrap and offline_check), setter, rollback\n";
+    std::cout << "PASS NetLib: " << passed << " original check_pulse cases (vanilla, fix, fix with tick_wrap, offline_check and stall_guard), setter, rollback\n";
 }
 
 void proxy_tests(const std::filesystem::path& path) {

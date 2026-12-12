@@ -119,30 +119,41 @@ int main(int argc, char** argv) {
                 check(frame(w, 125000, 100000) == 1, "first frame after 25 s stall removes the peer" + tag);
                 ++passed; continue;
             }
-            World w; setup(w, vtable, &service);
             const std::uint32_t base = variant == 2 ? t0 : 100000;
+            // process_all calls check_pulse once per message before Tick delivers new ones: model a 25 s
+            // stall followed by several calls without any delivery, then the queued pulse arrives.
+            // frame() writes the remote pulse each call, so pass the value it has without delivery.
+            World w; setup(w, vtable, &service);
             check(frame(w, base, base - 1000) == 0, "before stall" + tag);
-            check(frame(w, base + 25000, base) == -1, "first frame after 25 s stall skips the checks" + tag);
-            check(frame(w, base + 25016, base + 25010) == 0, "queued pulse delivered by Tick keeps the peer" + tag);
-            check(frame(w, base + 25032, base + 25010) == 0, "normal frame" + tag);
-            // A peer that really went silent is removed on the next regular frame.
+            const auto shifted = base - 1000 + 25000;   // remote pulse moved forward by the stall
+            check(frame(w, base + 25000, field<unsigned>(w.players[1], 0xa0)) == 0, "first call after the stall keeps the peer" + tag);
+            check(field<unsigned>(w.players[1], 0xa0) == shifted, "last pulse moved by the stall" + tag);
+            for (unsigned call = 1; call <= 5; ++call)
+                check(frame(w, base + 25000 + call, field<unsigned>(w.players[1], 0xa0)) == 0, "repeated calls before Tick keep the peer" + tag);
+            check(frame(w, base + 25016, base + 25010) == 0, "delivered pulse" + tag);
+            // A peer that really went silent keeps its pre-stall age and is removed at its native deadline.
             World s; setup(s, vtable, &service);
             check(frame(s, base, base - 1000) == 0, "silent: before" + tag);
-            check(frame(s, base + 25000, base) == -1, "silent: stall frame skipped" + tag);
-            check(frame(s, base + 25016, base) == 1, "silent: removed one frame later" + tag);
+            check(frame(s, base + 25000, field<unsigned>(s.players[1], 0xa0)) == 0, "silent: stall call" + tag);
+            // Regular calls every 100 ms (as in the game loop) until the native deadline.
+            std::uint32_t removed_at = 0;
+            for (std::uint32_t at = base + 25100; at <= base + 25000 + 21000 && !removed_at; at += 100)
+                if (frame(s, at, field<unsigned>(s.players[1], 0xa0)) == 1) removed_at = at;
+            const auto age = removed_at - (base + 24000);
+            check(removed_at != 0 && age > 20000 && age <= 20100, "silent: removed at its native deadline (age " + std::to_string(age) + ")" + tag);
             // Short gaps do not change anything.
             World g; setup(g, vtable, &service);
             check(frame(g, base, base - 1000) == 0 && frame(g, base + 2500, base - 21000) == 1, "short gap keeps native timeout" + tag);
-            // A running offline check restarts after a stall.
+            // A running offline check keeps its progress and moves by the stall.
             World o; setup(o, vtable, &service);
             check(frame(o, base, base - 1000) == 0, "offline: before" + tag);
             field<byte>(o.sys, 0x340) = 1;
             field<unsigned>(o.sys, 0x344) = base - 1000;
-            field<unsigned>(o.sys, 0x34c) = base;
+            field<unsigned>(o.sys, 0x34c) = base + 20000;   // no WinINet query in these calls
             field<byte>(o.sys, 0x354) = 1;
-            check(frame(o, base + 20000, base + 19990) == -1 && field<unsigned>(o.sys, 0x344) == base + 20000,
-                  "offline check restarted at the stall" + tag);
-            check(frame(o, base + 20016, base + 20010) == 0 && field<int>(o.sys, 0x30) != 2, "no self removal" + tag);
+            check(frame(o, base + 20000, field<unsigned>(o.players[1], 0xa0)) == 0 && field<unsigned>(o.sys, 0x344) == base + 19000,
+                  "offline check start moved by the stall" + tag);
+            check(field<int>(o.sys, 0x30) != 2, "no self removal after the stall" + tag);
             // Timeouts disabled natively stay disabled.
             World d; setup(d, vtable, &service);
             allow = 0;
