@@ -14,11 +14,12 @@ struct Feature {
     FeatureTarget target = FeatureTarget::none;
     std::array<std::string_view, 8> requires_features{};
     std::array<std::string_view, 2> included_by{};
+    bool network_required = true;
 };
 
 // A bundle supplies the corresponding feature even when its separate switch is off.
 inline constexpr Feature features[]{
-    {"multiplayer_apply"},
+    {"multiplayer_apply", FeatureTarget::none, {}, {}, false},
     {"multiplayer_cache_replay", FeatureTarget::net},
     {"multiplayer_cache_session_reset", FeatureTarget::net, {"multiplayer_cache_replay"}},
     {"multiplayer_callback_lifetime", FeatureTarget::proxy},
@@ -28,7 +29,7 @@ inline constexpr Feature features[]{
     {"multiplayer_create_error"},
     {"multiplayer_create_pre_submit", FeatureTarget::proxy, {}, {"multiplayer_text_transport"}},
     {"multiplayer_departure_identity", FeatureTarget::net},
-    {"multiplayer_diagnostics", FeatureTarget::proxy},
+    {"multiplayer_diagnostics", FeatureTarget::proxy, {}, {}, false},
     {"multiplayer_endpoint_identity", FeatureTarget::proxy},
     {"multiplayer_event_batch", FeatureTarget::proxy, {"multiplayer_callback_lifetime"}},
     {"multiplayer_handle_uniqueness", FeatureTarget::sdk},
@@ -41,7 +42,7 @@ inline constexpr Feature features[]{
         {"multiplayer_lifecycle", "multiplayer_callback_lifetime", "multiplayer_event_batch", "multiplayer_update_completion"}},
     {"multiplayer_lobby_initialization"},
     {"multiplayer_lock_order", FeatureTarget::proxy, {"multiplayer_start_attempt"}},
-    {"multiplayer_log_capacity", FeatureTarget::net},
+    {"multiplayer_log_capacity", FeatureTarget::net, {}, {}, false},
     {"multiplayer_member_batch", FeatureTarget::proxy},
     {"multiplayer_member_removed", FeatureTarget::proxy},
     {"multiplayer_mod_description", FeatureTarget::proxy},

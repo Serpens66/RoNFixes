@@ -25,6 +25,10 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Restores the `balance.xml` keys for class multipliers. [Game test and matrix](../src/fixes/object_mask_damage/README.md#verification) |
 | `build_shift_click`, `build_right_click_cancel`, `scale_click_drag_distance` | [input](../src/fixes/input/) | Preserves Shift building clicks and right-button cancellation. Scales the map click/drag thresholds. [Native contract](Map_Input.md) |
 
+## Multiplayer configuration
+
+The `multiplayer_fixes` DLL, `setupwin_save_load`, `bark_trireme_damage` and `object_mask_damage` require matching versions when loaded. The other standalone plugins may differ per player. Within `multiplayer_fixes`, `multiplayer_apply`, `multiplayer_diagnostics` and `multiplayer_log_capacity` are local. All other components require the same effective state, including when a bundle supplies the behavior. [Feature declarations](../src/fixes/features.hpp)
+
 ## Multiplayer contracts for porting
 
 - [Lobby sessions, Ready, start, and rejoin](Multiplayer_Sessions.md#english)
@@ -139,6 +143,10 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 | `bark_trireme_damage` | [bark_trireme_damage](../src/fixes/bark_trireme_damage/) | Behält beim frühen Nachladen das Alter der beiden Vanilla-Schiffe für die Matrixberechnung bei. [Spieltest und Matrix](../src/fixes/bark_trireme_damage/README.md#nachweis) |
 | `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Stellt die Schlüssel für Klassenmultiplikatoren aus `balance.xml` wieder her. [Spieltest und Matrix](../src/fixes/object_mask_damage/README.md#nachweis) |
 | `build_shift_click`, `build_right_click_cancel`, `scale_click_drag_distance` | [input](../src/fixes/input/) | Erhält Shift-Bauklicks und den Rechtsklick-Abbruch. Skaliert die Klick- und Ziehschwellen auf der Karte. [Nativer Vertrag](Map_Input.md) |
+
+## Multiplayer-Konfiguration
+
+Die DLL `multiplayer_fixes` sowie `setupwin_save_load`, `bark_trireme_damage` und `object_mask_damage` erfordern beim Laden übereinstimmende Versionen. Die übrigen eigenständigen Plugins dürfen pro Spieler abweichen. Innerhalb von `multiplayer_fixes` sind `multiplayer_apply`, `multiplayer_diagnostics` und `multiplayer_log_capacity` lokal. Alle übrigen Komponenten erfordern denselben wirksamen Zustand. Das gilt auch, wenn ein Gesamtmodul die Funktion bereitstellt. [Feature-Deklarationen](../src/fixes/features.hpp)
 
 ## Multiplayer-Verträge für die Übernahme
 

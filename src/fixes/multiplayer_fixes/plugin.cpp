@@ -622,6 +622,14 @@ constexpr RoNFixesPluginV1 descriptor{
 }
 
 #pragma comment(linker, "/EXPORT:RoNFixesGetPluginV1=_RoNFixesGetPluginV1@0")
+#pragma comment(linker, "/EXPORT:RoNFixesGetPluginNetworkModeV1=_RoNFixesGetPluginNetworkModeV1@4")
 extern "C" const RoNFixesPluginV1* __stdcall RoNFixesGetPluginV1(void) {
     return &rf::multiplayer_fixes::descriptor;
+}
+
+extern "C" std::uint32_t __stdcall RoNFixesGetPluginNetworkModeV1(const char* id) {
+    using namespace rf::multiplayer_fixes;
+    const auto index = id ? feature_index(id) : feature_count;
+    // Keep this optional export compatible with the pinned V1 SDK.
+    return index == feature_count || features[index].network_required ? 1u : 0u;
 }
