@@ -19,7 +19,8 @@ int wmain(int argc,wchar_t** argv) {
         check(rf::sha256({})=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","SHA256 empty");
         auto config=rf::parse_config("\xef\xbb\xbf[fixes]\r\nsetupwin_save_load=false\r\n");
         check(!config.enabled("setupwin_save_load"),"Disable fix");
-        for (auto id : {"multiplayer_tick_wrap", "farther_zoom"}) {
+        for (auto id : {"multiplayer_tick_wrap", "farther_zoom", "build_shift_click",
+                        "build_right_click_cancel", "scale_click_drag_distance"}) {
             check(rf::Config{}.enabled(id), "New fix enabled by default");
             check(config.enabled(id), "Old INI inherits new fix default");
             check(!rf::parse_config(std::string("[fixes]\n")+id+"=false").enabled(id), "New fix explicit off");

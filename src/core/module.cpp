@@ -1,5 +1,6 @@
 #include "module.hpp"
 #include "fixes/farther_zoom/module.hpp"
+#include "fixes/input/module.hpp"
 #include "fixes/terrain_vertex_growth/module.hpp"
 #include "fixes/multiplayer_lobby_initialization/module.hpp"
 #include "fixes/multiplayer_pump_counter/module.hpp"
@@ -79,6 +80,12 @@ std::span<const FixModule> registered_modules() {
                   bark_trireme_damage::check, bark_trireme_damage::hooks},
         FixModule{"object_mask_damage", "Restore the object mask balance key separator",
                   object_mask_damage::check, object_mask_damage::hooks},
+        FixModule{"build_shift_click", "Preserve rapid Shift clicks in building placement",
+                  input::check, input::shift_click_hooks},
+        FixModule{"build_right_click_cancel", "Cancel building placement on a right-button release",
+                  input::check, input::right_click_hooks},
+        FixModule{"scale_click_drag_distance", "Scale map click and drag thresholds by view height",
+                  input::check, input::drag_distance_hooks},
         FixModule{"farther_zoom", "Allow the existing farther camera step",
                   farther_zoom::check, farther_zoom::hooks},
         FixModule{"terrain_vertex_growth", "Preserve terrain resources when buffer growth fails",

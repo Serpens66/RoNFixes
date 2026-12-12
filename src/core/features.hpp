@@ -22,6 +22,8 @@ struct Feature {
 inline constexpr Feature features[]{
     {"additive_mods", false},
     {"bark_trireme_damage", false},
+    {"build_right_click_cancel", true},
+    {"build_shift_click", true},
     {"farther_zoom", true},
     {"game_restart", true},
     {"graphics_device_diagnostics", false},
@@ -86,6 +88,7 @@ inline constexpr Feature features[]{
     {"multiplayer_timeout_identity", false, FeatureTarget::net},
     {"multiplayer_update_completion", false, FeatureTarget::proxy, {"multiplayer_lifecycle"}},
     {"object_mask_damage", false},
+    {"scale_click_drag_distance", true},
     {"setupwin_save_load", true},
     {"terrain_vertex_growth", false},
 };

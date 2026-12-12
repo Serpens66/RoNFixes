@@ -12,6 +12,7 @@ RoNFixes patches **Rise of Nations: Extended Edition**, Steam build **14787288**
 
 - **Local mods and solo scripts.** Disabled local mods can supply menu assets at startup, and separately selected solo scripts can fail because the game looks in the wrong folder. RoNFixes applies the saved mod status before loading the menu and uses the selected package's script path. “Reload Assets” restarts the game with the fixes still loaded. [Mod loading and restart](docs/Game_Build_And_Local_Mods.md#english).
 - **Multiplayer saves.** Loading a save with missing players can crash when an early mod switch destroys the lobby window before the game resets it. The experimental fix delays the mod switch until after the player check. [Tested rejection cases](docs/SetupWin_Fix_Contract.md#english).
+- **Map input.** Fast Shift-clicks can place consecutive buildings, and right-click cancels placement even if the pointer moves. Map click/drag thresholds scale with the view height. [Input fixes](docs/Map_Input.md)
 - **Multiplayer timing.** Heartbeat and player timeout checks now account for the 32-bit Windows tick counter wrapping after about 49.7 days.
 
 The standard profile also unlocks the existing farther camera zoom step in all game modes. [Camera and game compatibility](docs/Game_Build_And_Local_Mods.md#english).
@@ -77,6 +78,7 @@ RoNFixes korrigiert Fehler in **Rise of Nations: Extended Edition**, Steam-Build
 
 - **Lokale Mods und Solo-Skripte.** Deaktivierte lokale Mods können beim Spielstart Menüdateien und Grafiken laden. Separat ausgewählte Solo-Skripte können scheitern, wenn das Spiel im falschen Ordner sucht. RoNFixes übernimmt den gespeicherten Modstatus vor dem Menü und lädt das Skript aus dem ausgewählten Paket. „Reload Assets“ startet das Spiel erneut mit den Fixes. [Mod-Laden und Neustart](docs/Game_Build_And_Local_Mods.md#deutsch).
 - **Multiplayer-Spielstände.** Beim Laden eines Spielstands mit fehlenden Mitspielern kann ein vorzeitiger Modwechsel das Lobbyfenster zerstören und beim Zurücksetzen einen Absturz auslösen. Der experimentelle Fix verschiebt den Modwechsel bis nach der Teilnehmerprüfung. [Geprüfte Ablehnungspfade](docs/SetupWin_Fix_Contract.md#deutsch).
+- **Karteneingaben.** Schnelle Shift-Klicks können Gebäude in Folge platzieren. Rechtsklick bricht die Platzierung auch bei Mausbewegung ab. Die Klick- und Ziehschwellen skalieren mit der Ansichtshöhe. [Eingabefixes](docs/Map_Input.md)
 - **Multiplayer-Zeitmessung.** Heartbeat- und Timeout-Prüfungen berücksichtigen, dass der 32-Bit-Zähler nach rund 49,7 Tagen Windows-Laufzeit überläuft.
 
 In der Standardkonfiguration ist außerdem die vorhandene weitere Kamerastufe in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).

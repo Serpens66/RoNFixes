@@ -31,11 +31,14 @@ static void check_missing_dependency(std::string_view config, std::string_view m
 
 static void check_profiles(const std::filesystem::path& profiles) {
     check_enabled(rf::parse_config(""), {"setupwin_save_load", "multiplayer_tick_wrap", "farther_zoom",
-                  "game_restart"}, "empty legacy profile");
+                  "game_restart", "build_shift_click", "build_right_click_cancel",
+                  "scale_click_drag_distance"}, "empty legacy profile");
     check_enabled(rf::parse_config("[fixes]\nsetupwin_save_load=false\n"),
-                  {"multiplayer_tick_wrap", "farther_zoom", "game_restart"}, "partial legacy profile");
+                  {"multiplayer_tick_wrap", "farther_zoom", "game_restart", "build_shift_click",
+                   "build_right_click_cancel", "scale_click_drag_distance"}, "partial legacy profile");
     check_enabled(rf::load_config(profiles / "RoNFixes.ini"), {"setupwin_save_load", "multiplayer_tick_wrap",
-                  "farther_zoom", "local_mod_startup", "local_mod_scripts", "game_restart"}, "standard");
+                  "farther_zoom", "local_mod_startup", "local_mod_scripts", "game_restart",
+                  "build_shift_click", "build_right_click_cancel", "scale_click_drag_distance"}, "standard");
     const auto off = rf::load_config(profiles / "AllesAus.ini");
     check_enabled(off, {}, "all-off");
     const rf::FeatureSnapshot disabled(off);

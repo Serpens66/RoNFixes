@@ -57,6 +57,11 @@ BuildIdentity inspect_pe(std::span<const std::uint8_t> bytes) {
 BuildIdentity inspect_binary(const std::filesystem::path& path) {
     auto bytes=read_file(path); auto identity=inspect_pe(bytes); identity.sha256=sha256(bytes); return identity;
 }
+bool is_ee2024_graphics(const BuildIdentity& identity) noexcept {
+    return identity.machine == IMAGE_FILE_MACHINE_I386 && identity.age == 1
+        && identity.sha256 == "d1addb9096cf9dd0f8f7d54c8f1a80f19b22e58b92c9af4089689e1500f036da"
+        && identity.guid == "bd52ea04-7a13-4ba0-b95c-c7c0dce4a6f6";
+}
 bool is_ee2024(const BuildIdentity& identity) {
     return identity.machine==IMAGE_FILE_MACHINE_I386 && identity.sha256==ee2024_hash && identity.guid==ee2024_guid && identity.age==1;
 }

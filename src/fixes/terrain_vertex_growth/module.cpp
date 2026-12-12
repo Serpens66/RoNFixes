@@ -172,9 +172,7 @@ void reset_terrain(safetyhook::Context&) {
 }
 
 bool is_graphics(const BuildIdentity& identity) noexcept {
-    return identity.machine == IMAGE_FILE_MACHINE_I386 && identity.age == 1
-        && identity.sha256 == "d1addb9096cf9dd0f8f7d54c8f1a80f19b22e58b92c9af4089689e1500f036da"
-        && identity.guid == "bd52ea04-7a13-4ba0-b95c-c7c0dce4a6f6";
+    return is_ee2024_graphics(identity);
 }
 
 ModuleCheck check(const BuildIdentity& identity) {
