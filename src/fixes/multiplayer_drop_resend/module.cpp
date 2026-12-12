@@ -1,0 +1,103 @@
+#include "module.hpp"
+#include <cstring>
+#include <unordered_map>
+#include <vector>
+
+// When a player is dropped, DropControl::process_need_syncs calls PackageFifo::resend (EE 2024 EXE,
+// 0x552380) for the dropped player's FIFO so that peers missing some of its last packages get them.
+// resend passes each FIFO entry to CommandPackage::send (0x54c1e0), which XOR-encodes the payload with
+// (seed >> 8). The FIFO, however, holds the payload as received (already encoded; memcpy in
+// process_command_package_data), and CommandPackage::process_all (0x54c500) decodes it in place and
+// counts size down to 0. So vanilla resends unprocessed entries double-encoded (the receiver decodes
+// garbage) and processed entries as empty packages with a valid stamp: a peer that lacked the package
+// applies wrong or no commands. This module keeps an encoded copy of every FIFO entry when processing
+// starts and, right before the send in resend, passes a decoded working copy instead, so the wire
+// bytes equal the original transmission. Without a matching copy the native behaviour stays.
+namespace rf::multiplayer_drop_resend {
+namespace {
+constexpr std::uint32_t process_all_rva = 0x54c500;     // CommandPackage::process_all entry
+constexpr std::uint32_t resend_send_call_rva = 0x552445; // call CommandPackage::send in resend
+constexpr std::uint32_t fifos_rva = 0xa901a0;           // command_manager.package_fifos (VA 0xe901a0)
+constexpr std::uint32_t fifo_stride = 0x29f0;
+constexpr std::uint32_t game_pointer_rva = 0x8061ec;     // GameAccess::game, info.seed at +0x10
+std::uintptr_t image_base;
+
+struct Copy { std::uint32_t stamp; std::uint16_t size; std::vector<std::uint8_t> payload; };
+std::unordered_map<std::uintptr_t, Copy> copies;
+alignas(16) std::uint8_t working[package_bytes];
+
+std::uint32_t u32(const std::uint8_t* p, std::size_t o) { std::uint32_t v; std::memcpy(&v, p + o, 4); return v; }
+std::uint16_t size_of(const std::uint8_t* p) {
+    std::int16_t v; std::memcpy(&v, p + 0x10, 2);
+    return static_cast<std::uint16_t>(v < 0 ? 0 : (v > static_cast<std::int16_t>(payload_bytes) ? payload_bytes : v));
+}
+
+void remember(const std::uint8_t* package) {
+    const auto size = size_of(package);
+    copies[reinterpret_cast<std::uintptr_t>(package)] =
+        {u32(package, 0), size, std::vector<std::uint8_t>(package + 0x12, package + 0x12 + size)};
+}
+
+const std::uint8_t* prepare(const std::uint8_t* package, std::uint16_t key) {
+    std::memcpy(working, package, package_bytes);
+    if (u32(package, 8) != 0) {
+        // Not processed yet: payload still encoded in the FIFO entry.
+        apply_wire_key({working + 0x12, size_of(package)}, key);
+        return working;
+    }
+    const auto found = copies.find(reinterpret_cast<std::uintptr_t>(package));
+    if (found == copies.end() || found->second.stamp != u32(package, 0)) return package;   // native
+    const auto size = found->second.size;
+    std::memcpy(working + 0x10, &size, 2);
+    std::memcpy(working + 0x12, found->second.payload.data(), size);
+    apply_wire_key({working + 0x12, size}, key);
+    return working;
+}
+
+void on_process_all(safetyhook::Context& context) {
+    const auto first = image_base + fifos_rva;
+    if (context.ecx >= first && context.ecx < first + 8 * fifo_stride)
+        remember(reinterpret_cast<const std::uint8_t*>(context.ecx));
+}
+
+void on_resend_send(safetyhook::Context& context) {
+    const auto game = u32(reinterpret_cast<const std::uint8_t*>(image_base + game_pointer_rva), 0);
+    if (!game) return;
+    const auto key = static_cast<std::uint16_t>(u32(reinterpret_cast<const std::uint8_t*>(game), 0x10) >> 8);
+    context.ecx = reinterpret_cast<std::uintptr_t>(prepare(reinterpret_cast<const std::uint8_t*>(context.ecx), key));
+}
+}
+
+void apply_wire_key(std::span<std::uint8_t> payload, std::uint16_t key) {
+    for (std::size_t i = 0; i + 1 < payload.size(); i += 2) {
+        std::uint16_t word;
+        std::memcpy(&word, payload.data() + i, 2);
+        word ^= key;
+        std::memcpy(payload.data() + i, &word, 2);
+    }
+}
+
+void remember_for_testing(const std::uint8_t* package) { remember(package); }
+const std::uint8_t* prepare_for_testing(const std::uint8_t* package, std::uint16_t key) { return prepare(package, key); }
+void forget_all_for_testing() { copies.clear(); }
+
+ModuleCheck check(const BuildIdentity& identity) {
+    return is_ee2024(identity) ? ModuleCheck{Status::ok, "Resend dropped players' packages with their original payload"}
+                              : ModuleCheck{Status::unsupported_build, "Unsupported package FIFO build"};
+}
+
+std::vector<HookRequest> hooks(const BuildIdentity&) {
+    return hooks_at(reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)));
+}
+
+std::vector<HookRequest> hooks_at(std::uintptr_t base) {
+    image_base = base;
+    copies.clear();
+    return {
+        {"drop_resend_remember", process_all_rva, {0x53, 0x8b, 0xdc, 0x83, 0xec, 0x08}, HookKind::mid_hook,
+         reinterpret_cast<void*>(on_process_all)},
+        {"drop_resend_prepare", resend_send_call_rva, {0xe8, 0x96, 0x9d, 0xff, 0xff}, HookKind::mid_hook,
+         reinterpret_cast<void*>(on_resend_send)},
+    };
+}
+}

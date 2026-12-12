@@ -36,6 +36,8 @@ inline constexpr Feature features[]{
     {"multiplayer_drop_decision"},
     // Required: all peers must follow the same rule for taking over a drop.
     {"multiplayer_drop_quorum"},
+    // Required (conservative): changes what this PC resends for a dropped player.
+    {"multiplayer_drop_resend"},
     {"multiplayer_endpoint_identity", FeatureTarget::proxy},
     {"multiplayer_event_batch", FeatureTarget::proxy, {"multiplayer_callback_lifetime"}},
     // Local: only changes what this PC sends; receivers are unchanged.
