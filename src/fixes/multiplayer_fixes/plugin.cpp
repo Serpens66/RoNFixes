@@ -39,6 +39,7 @@
 #include "fixes/multiplayer_pump_counter/module.hpp"
 #include "fixes/multiplayer_oos_donor/module.hpp"
 #include "fixes/multiplayer_group_cache/module.hpp"
+#include "fixes/multiplayer_drop_consensus/module.hpp"
 #include "fixes/multiplayer_stall_guard/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
@@ -95,6 +96,10 @@ constexpr std::array game_modules{
               multiplayer_oos_donor::check, multiplayer_oos_donor::hooks},
     FixModule{"multiplayer_group_cache", "Keep the sent group cache when add_group adds nothing",
               multiplayer_group_cache::check, multiplayer_group_cache::hooks},
+    FixModule{"multiplayer_drop_decision", "Apply one deterministic drop option on all peers",
+              multiplayer_drop_consensus::check, multiplayer_drop_consensus::decision_hooks},
+    FixModule{"multiplayer_drop_quorum", "Take over a drop reported by at least half of the other players",
+              multiplayer_drop_consensus::check, multiplayer_drop_consensus::quorum_hooks},
     FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",

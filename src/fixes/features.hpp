@@ -30,6 +30,10 @@ inline constexpr Feature features[]{
     {"multiplayer_create_pre_submit", FeatureTarget::proxy, {}, {"multiplayer_text_transport"}},
     {"multiplayer_departure_identity", FeatureTarget::net},
     {"multiplayer_diagnostics", FeatureTarget::proxy, {}, {}, false},
+    // Required: every peer must apply the same drop option.
+    {"multiplayer_drop_decision"},
+    // Required: all peers must follow the same rule for taking over a drop.
+    {"multiplayer_drop_quorum"},
     {"multiplayer_endpoint_identity", FeatureTarget::proxy},
     {"multiplayer_event_batch", FeatureTarget::proxy, {"multiplayer_callback_lifetime"}},
     // Local: only changes what this PC sends; receivers are unchanged.
