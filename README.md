@@ -11,8 +11,10 @@ The standard profile enables fixes for rapid Shift-click placement, right-click 
 ## Install and start
 
 1. Set up [RONModBase](https://github.com/Serpens66/RONModBase#install-and-start) and check that it finds your game.
-2. Extract the [RoNFixes add-on](https://github.com/Serpens66/RoNFixes/releases) into the same RONModBase folder. If a binary release is unavailable, [build the add-on from source](docs/Build_and_Packaging.md). Keep the top-level `RoNFixes.ini` and the merged `plugins` directory in that folder.
+2. Extract the [RoNFixes add-on](https://github.com/Serpens66/RoNFixes/releases) into the same RONModBase folder. If the releases page has no RONModBase add-on archive for your platform, [build the add-on from source](docs/Build_and_Packaging.md). Keep the top-level `RoNFixes.ini` and the merged `plugins` directory in that folder.
 3. Start Steam and sign in. On Windows run **Start-RoNFixes.cmd**. On Linux with the RONModBase Proton package run **Start-RoNFixes**. Use **Start-RONModBase** (with `.cmd` on Windows) to start without RoNFixes.
+
+The current RoNFixes add-on is installed from its archive. Steam Workshop subscriptions for regular game mods use the game's Mod Manager.
 
 Change standalone plugin settings under `[plugins]` in `RoNFixes.ini` and the components of `multiplayer_fixes` under `[fixes]`. Restart to apply a changed profile. [Build and packaging](docs/Build_and_Packaging.md).
 
@@ -44,8 +46,10 @@ Das Standardprofil korrigiert schnelle Shift-Klicks beim Bauen, den Abbruch per 
 ## Installieren und starten
 
 1. Richte [RONModBase](https://github.com/Serpens66/RONModBase#installieren-und-starten) ein und prüfe, ob die Basis dein Spiel findet.
-2. Entpacke das [RoNFixes-Zusatzpaket](https://github.com/Serpens66/RoNFixes/releases) in denselben RONModBase-Ordner. Falls noch kein Binärpaket verfügbar ist, [baue das Zusatzpaket aus dem Quellcode](docs/Build_and_Packaging.md#deutsch). Die `RoNFixes.ini` liegt dort direkt neben dem zusammengeführten Ordner `plugins`.
+2. Entpacke das [RoNFixes-Zusatzpaket](https://github.com/Serpens66/RoNFixes/releases) in denselben RONModBase-Ordner. Falls auf der Release-Seite kein RONModBase-Zusatzpaket für deine Plattform liegt, [baue es aus dem Quellcode](docs/Build_and_Packaging.md#deutsch). Die `RoNFixes.ini` liegt dort direkt neben dem zusammengeführten Ordner `plugins`.
 3. Öffne Steam und melde dich an. Öffne unter Windows **Start-RoNFixes.cmd**, mit dem Linux-Proton-Paket der Basis **Start-RoNFixes**. Mit **Start-RONModBase** (unter Windows mit `.cmd`) startest du ohne RoNFixes.
+
+Das aktuelle RoNFixes-Zusatzpaket wird aus dem Archiv installiert. Workshop-Abos für gewöhnliche Spielmods verwaltest du im Mod Manager des Spiels.
 
 Einzelne Plugins schaltest du in der `RoNFixes.ini` unter `[plugins]`. Die Komponenten von `multiplayer_fixes` wählst du unter `[fixes]`. Änderungen werden beim nächsten Start aktiv. [Bauen und paketieren](docs/Build_and_Packaging.md#deutsch).
 
