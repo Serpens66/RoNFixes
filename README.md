@@ -14,6 +14,7 @@ RoNFixes hosts native mods and ships optional fixes for **Rise of Nations: Exten
 - **Multiplayer saves.** Loading a save with missing players can crash when an early mod switch destroys the lobby window before the game resets it. The experimental fix delays the mod switch until after the player check. [Tested rejection cases](docs/SetupWin_Fix_Contract.md#english).
 - **Map input.** Fast Shift-clicks can place consecutive buildings, and right-click cancels placement even if the pointer moves. Map click/drag thresholds scale with the view height. [Input fixes](docs/Map_Input.md)
 - **Multiplayer timing.** Heartbeat and player timeout checks now account for the 32-bit Windows tick counter wrapping after about 49.7 days.
+- **Multiplayer mod check.** PlayFab lobbies report mismatched required mods and missing RoNFixes confirmations in the local lobby chat. [Lobby compatibility](docs/Mod_Packages.md#exchange-fingerprints-in-a-multiplayer-lobby)
 
 The standard profile also unlocks the existing farther camera zoom step in all game modes. [Camera and game compatibility](docs/Game_Build_And_Local_Mods.md#english).
 
@@ -82,6 +83,7 @@ RoNFixes lädt native Mods und bringt optionale Fixes für **Rise of Nations: Ex
 - **Multiplayer-Spielstände.** Beim Laden eines Spielstands mit fehlenden Mitspielern kann ein vorzeitiger Modwechsel das Lobbyfenster zerstören und beim Zurücksetzen einen Absturz auslösen. Der experimentelle Fix verschiebt den Modwechsel bis nach der Teilnehmerprüfung. [Geprüfte Ablehnungspfade](docs/SetupWin_Fix_Contract.md#deutsch).
 - **Karteneingaben.** Schnelle Shift-Klicks können Gebäude in Folge platzieren. Rechtsklick bricht die Platzierung auch bei Mausbewegung ab. Die Klick- und Ziehschwellen skalieren mit der Ansichtshöhe. [Eingabefixes](docs/Map_Input.md)
 - **Multiplayer-Zeitmessung.** Heartbeat- und Timeout-Prüfungen berücksichtigen, dass der 32-Bit-Zähler nach rund 49,7 Tagen Windows-Laufzeit überläuft.
+- **Multiplayer-Modabgleich.** PlayFab-Lobbys melden abweichende Pflichtmods und fehlende RoNFixes-Bestätigungen im lokalen Lobbychat. [Lobby-Abgleich](docs/Mod_Packages.md#automatischer-lobby-abgleich)
 
 In der Standardkonfiguration ist außerdem die vorhandene weitere Kamerastufe in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).
 

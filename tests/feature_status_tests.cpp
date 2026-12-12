@@ -46,7 +46,8 @@ static void check_profiles(const std::filesystem::path& profiles) {
                    "build_right_click_cancel", "scale_click_drag_distance"}, "partial legacy profile");
     check_enabled(rf::load_config(profiles / "RoNFixes.ini"), {"setupwin_save_load", "multiplayer_tick_wrap",
                   "farther_zoom", "local_mod_startup", "local_mod_scripts", "game_restart",
-                  "build_shift_click", "build_right_click_cancel", "scale_click_drag_distance"}, "standard");
+                  "build_shift_click", "build_right_click_cancel", "scale_click_drag_distance",
+                  "multiplayer_fingerprint"}, "standard");
     const auto off = rf::load_config(profiles / "AllesAus.ini");
     check_enabled(off, {}, "all-off");
     const rf::FeatureSnapshot disabled(off);

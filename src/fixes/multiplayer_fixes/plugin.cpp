@@ -52,6 +52,7 @@
 #include "fixes/multiplayer_creation_attempt/native.hpp"
 #include "fixes/multiplayer_creation_attempt/thread_bound.hpp"
 #include "fixes/multiplayer_start_attempt/native.hpp"
+#include "fixes/multiplayer_fingerprint/module.hpp"
 #include "fixes/multiplayer_update_completion/binding.hpp"
 #include "fixes/multiplayer_lobby_admission/binding.hpp"
 #include "fixes/multiplayer_lobby_admission/composition.hpp"
@@ -123,6 +124,7 @@ struct Prepared {
     LifecycleBinding lifecycle;
     multiplayer_rejoin_guard::Binding rejoin;
     multiplayer_update_completion::Binding updates;
+    multiplayer_fingerprint::Binding fingerprints;
 
     explicit Prepared(Config profile) : config(std::move(profile)), snapshot(config) {}
     Status prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIdentity& identity, Log& log);
@@ -179,6 +181,11 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
         auto proxy_identity=rf::inspect_binary(proxy_path);
         log.write("Proxy="+rf::utf8(proxy_path)+" SHA256="+proxy_identity.sha256+" GUID="+proxy_identity.guid+" age="+std::to_string(proxy_identity.age));
         if(!rf::multiplayer_diagnostics::is_proxy(proxy_identity)) return rf::Status::unsupported_build;
+        if (config.enabled("multiplayer_fingerprint")) {
+            auto requests = fingerprints.prepare(proxy, GetModuleHandleW(L"PlayFabMultiplayerWin.dll"), plugin_host);
+            append_hooks(proxy_requests, "multiplayer_fingerprint", std::move(requests), snapshot);
+            add_game_plan("multiplayer_fingerprint", fingerprints.start_hooks());
+        }
         if(config.enabled("multiplayer_start_attempt")) {
             HMODULE pinned_proxy{};
             if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,

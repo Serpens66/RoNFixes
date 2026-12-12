@@ -1,14 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace rf::mods::lobby_fingerprint {
 
 inline constexpr char property_key[] = "ronfixes_fp_v1";
+inline constexpr char installation_key[] = "ronfixes_install_v1";
 
 struct Member {
     std::string id;
@@ -24,7 +27,19 @@ struct View {
     std::vector<Member> members;
 };
 
-enum class Status { unknown, pending, mismatch, matched };
+enum class Status { unknown, pending, mismatch, matched, advisory };
+enum class StartRole { host, participant };
+enum class StartDecision { proceed, wait, reject };
+Status compatibility_status(Status agreement, bool confirmed_difference, bool unconfirmed_peer) noexcept;
+
+// Automatic paths retry on a native tick. A stable session gets one bounded
+// wait window even when no peer ever publishes a property.
+class StartWindow {
+    std::optional<std::uint64_t> first_check_;
+public:
+    StartDecision check(Status status, std::uint64_t now, std::uint64_t budget) noexcept;
+    void reset() noexcept { first_check_.reset(); }
+};
 
 struct ExchangeResult {
     Status status{Status::unknown};
@@ -32,6 +47,11 @@ struct ExchangeResult {
     std::vector<std::string> awaiting;
     std::vector<std::string> mismatching;
 };
+
+// Project a result from the same view onto the authoritative native participants.
+// SDK members outside the actual match do not contribute to the start decision.
+Status start_status(const View& view, const ExchangeResult& result,
+                    std::span<const std::string> required, StartRole role = StartRole::host) noexcept;
 
 class Exchange {
     struct Binding {

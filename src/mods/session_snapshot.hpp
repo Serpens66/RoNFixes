@@ -2,6 +2,7 @@
 
 #include "package_set.hpp"
 #include <cstddef>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>

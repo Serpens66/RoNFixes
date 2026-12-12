@@ -30,7 +30,8 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 add_library(ronfixes_core STATIC src/core/config.cpp src/core/platform.cpp src/core/plugins.cpp
   src/game/ee2024/build.cpp src/hooks/manager.cpp src/fixes/additive_mods/rules.cpp
-  src/mods/package_set.cpp src/mods/session_snapshot.cpp src/mods/artifact_sidecar.cpp)
+  src/mods/package_set.cpp src/mods/installed_packages.cpp src/mods/session_snapshot.cpp
+  src/mods/lobby_fingerprint.cpp src/mods/lobby_start_agreement.cpp src/mods/artifact_sidecar.cpp)
 add_library(ronfixes_fix_common STATIC src/fixes/setupwin_save_load/module.cpp)
 target_link_libraries(ronfixes_fix_common PUBLIC ronfixes_core)
 target_sources(ronfixes_fix_common PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
@@ -87,6 +88,8 @@ ronfixes_plugin(multiplayer_fixes src/fixes/multiplayer_fixes/plugin.cpp)
 target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
   src/fixes/multiplayer_member_removed/module.cpp src/fixes/multiplayer_context_retention/module.cpp src/fixes/multiplayer_create_error/module.cpp src/fixes/multiplayer_session_failure/module.cpp src/fixes/multiplayer_owner_guard/module.cpp)
 target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
+  src/fixes/multiplayer_fingerprint/module.cpp
+  src/fixes/multiplayer_fingerprint/native_lobby.cpp
   src/fixes/multiplayer_text_codec/create_entry.cpp
   src/fixes/multiplayer_text_codec/receive_routing.cpp
   src/fixes/multiplayer_text_codec/sender_hooks.cpp
@@ -212,6 +215,15 @@ if(BUILD_TESTING)
   add_executable(RoNFixesModPackagesTests tests/mod_packages_tests.cpp)
   target_link_libraries(RoNFixesModPackagesTests PRIVATE ronfixes_core)
   add_test(NAME mod_packages COMMAND RoNFixesModPackagesTests)
+  add_executable(RoNFixesLobbyFingerprintTests tests/lobby_fingerprint_tests.cpp)
+  target_link_libraries(RoNFixesLobbyFingerprintTests PRIVATE ronfixes_core)
+  add_test(NAME multiplayer_lobby_fingerprint COMMAND RoNFixesLobbyFingerprintTests)
+  add_executable(RoNFixesLobbyAgreementTests tests/lobby_start_agreement_tests.cpp)
+  target_link_libraries(RoNFixesLobbyAgreementTests PRIVATE ronfixes_core)
+  add_test(NAME multiplayer_lobby_agreement COMMAND RoNFixesLobbyAgreementTests)
+  add_executable(RoNFixesPackageInventoryTests tests/installed_packages_tests.cpp)
+  target_link_libraries(RoNFixesPackageInventoryTests PRIVATE ronfixes_core)
+  add_test(NAME multiplayer_package_inventory COMMAND RoNFixesPackageInventoryTests)
   add_executable(RoNFixesModObservationTests tests/mod_observation_tests.cpp)
   target_link_libraries(RoNFixesModObservationTests PRIVATE ronfixes_core)
   add_test(NAME mod_observation COMMAND RoNFixesModObservationTests)

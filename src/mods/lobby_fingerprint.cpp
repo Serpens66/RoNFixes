@@ -39,6 +39,42 @@ std::string encode(std::string_view challenge, std::string_view fingerprint) {
 }
 }
 
+Status start_status(const View& view, const ExchangeResult& result,
+                    std::span<const std::string> required, StartRole role) noexcept {
+    if (result.status == Status::unknown || view.local.empty() ||
+        (role == StartRole::host && view.local != view.owner) ||
+        std::ranges::count(view.members, view.local, &Member::id) != 1 ||
+        !std::ranges::contains(required, view.owner)) return Status::unknown;
+
+    for (const auto& id : required) {
+        if (id.empty() || std::ranges::count(required, id) != 1 ||
+            std::ranges::count(view.members, id, &Member::id) != 1) return Status::unknown;
+    }
+    if (std::ranges::any_of(result.mismatching, [&](const auto& id) {
+            return std::ranges::contains(required, id);
+        })) return Status::mismatch;
+    if (std::ranges::any_of(result.awaiting, [&](const auto& id) {
+            return std::ranges::contains(required, id);
+        })) return Status::pending;
+    return Status::matched;
+}
+
+Status compatibility_status(Status agreement, bool confirmed_difference, bool unconfirmed_peer) noexcept {
+    if (confirmed_difference) return Status::mismatch;
+    if (unconfirmed_peer) return Status::advisory;
+    return agreement;
+}
+
+StartDecision StartWindow::check(Status status, std::uint64_t now, std::uint64_t budget) noexcept {
+    if (status == Status::matched || status == Status::advisory) {
+        reset();
+        return StartDecision::proceed;
+    }
+    if (status == Status::mismatch) return StartDecision::reject;
+    if (!first_check_) first_check_ = now;
+    return now - *first_check_ < budget ? StartDecision::wait : StartDecision::reject;
+}
+
 ExchangeResult Exchange::poll(const View& view, const std::function<std::string()>& make_challenge) {
     if (view.lobby.empty() || view.owner.empty() || view.local.empty() ||
         !valid_hex(view.fingerprint, fingerprint_size)) return {};

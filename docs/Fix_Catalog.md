@@ -61,6 +61,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | `multiplayer_saved_transition` | [multiplayer_saved_transition](../src/fixes/multiplayer_saved_transition/) | Uses the updated lobby host role when resetting members during a saved-game transition. |
 | `multiplayer_endpoint_identity` | [multiplayer_endpoint_identity](../src/fixes/multiplayer_endpoint_identity/) | Preserves the new Party endpoint when stale cleanup arrives. |
 | `multiplayer_diagnostics` | [multiplayer_diagnostics](../src/fixes/multiplayer_diagnostics/) | Logs lobby setup, errors, and departure. [Diagnostics contract](Multiplayer_Diagnostics.md#english) |
+| `multiplayer_fingerprint` | [multiplayer_fingerprint](../src/fixes/multiplayer_fingerprint/) | Exchanges declared mod fingerprints via PlayFab. Checks Quickmatch, countdown, and the common entry into a new network game. [Profile and snapshot](Mod_Packages.md#exchange-fingerprints-in-a-multiplayer-lobby) |
 
 ## Network layer, callbacks, and messages
 

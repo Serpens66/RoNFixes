@@ -51,7 +51,17 @@ For a useful comparison, supply the additional gameplay inputs present in the se
 
 The comparison detects missing or extra networked packages, versions, mode disagreements, selected order, dependency contracts, changed package files and the declared session inputs. It reports differences in both directions. Result codes are `0` for a match, `2` for a difference and `1` for invalid input or an I/O failure. Unsynchronized UI preferences and client-side package versions do not change the networked package fingerprint. Put gameplay changes and optional cosmetic changes in separate packages if you want to vary the cosmetics independently. Review entries that overlap across client-side and networked packages.
 
-In-game Mod Details shows metadata for packages discovered by the additive feature. The package tool compares explicit selections and final artifacts independently of game mode. [Engine observation](Mod_Observation.md) also records confirmed file use and can associate those observations with a native save or replay. Peer acknowledgement and a complete resolved gameplay inventory remain separate from this report.
+In-game Mod Details shows metadata for packages discovered by the additive feature. The package tool compares explicit selections and final artifacts independently of game mode. [Engine observation](Mod_Observation.md) also records confirmed file use and can associate those observations with a native save or replay.
+
+### Exchange fingerprints in a multiplayer lobby
+
+The standard profile enables `multiplayer_fingerprint=true` for PlayFab lobbies on EE Steam build `14787288`. Other profiles can set it under `[fixes]`. RoNFixes inventories declared `NetworkMode=1` packages from the local game mod folder and detected Workshop libraries at process startup. It includes the selected third-party DLLs that declare `NetworkMode=1`. Their IDs, versions, and content contribute to the installation fingerprint. Local presentation packages are outside this comparison.
+
+The lobby chat shows a local system message as soon as the SDK reports a different installation fingerprint. Match the required mod versions, restart RoN and rejoin. The launcher log lists the local package IDs and content digests for comparison. Missing confirmations have a separate message. A player may be using vanilla, an older RoNFixes build, or a profile with this feature disabled. Rooms with such players can still start. A confirmed mismatch involving an actual game participant can hold the start.
+
+The session fingerprint also binds the game registry's activation and order of the declared gameplay packages. Vanilla scenario, script, save and Workshop transfer paths still run normally. The automatic fingerprint is scoped to the declared gameplay mods and their native registry state. Mods with extra synchronized files, settings or APIs can supply an optional `Match.ronmods` next to `Match.ini`. Use `--file LOGICAL_NAME FILE`, `--setting ID VALUE` or `--feature ID CONTRACT` when generating it, then use equivalent declarations on each participating client.
+
+For a fully participating roster the host publishes a proposal for the current challenge, roster and session fingerprint. Each client votes only after verifying its view. The host commits after all votes are visible and waits for every required participant to acknowledge the commit. The PlayFab properties carry the digests, nonces and votes. The engine's own Start, countdown and Quickmatch transitions remain in charge of the actual match. The start adapter checks the current agreement before those transitions and again before `Game::run`. The launcher distinguishes `network_entry=matched`, `network_entry=unconfirmed_peers` and `network_entry=rejected`. Direct LAN sessions and recovery of an already running game follow the original engine paths.
 
 ### Start a native plugin
 
@@ -105,7 +115,13 @@ Mit `RoNFixesMods.exe inspect` prüfst du eine ausdrücklich ausgewählte Liste 
 
 Mit `build-rules` lassen sich Regelfragmente vor dem Spielstart in eine vollständige native `Data/rules.xml` schreiben. So kann dieselbe Datei über die normale RoN-Paketauflösung genutzt werden. Der Befehl meldet Konflikte und schützt vorhandene Dateien mit anderem Inhalt.
 
-Mit `--artifact` lässt sich die Momentaufnahme an den fertig geschriebenen Spielstand oder Replay binden. `verify-artifact` prüft die Dateizuordnung. Die Snapshot-Datei liegt getrennt vom Spielstand. Der Vergleich wirkt auf die expliziten Eingaben. Die [Engine-Beobachtung](Mod_Observation.md) kann tatsächlich beobachtete Dateizugriffe automatisch einem Save oder Replay zuordnen. Der Abgleich aller Lobby-Teilnehmer bleibt eine eigene Integration.
+Mit `--artifact` lässt sich die Momentaufnahme an den fertig geschriebenen Spielstand oder Replay binden. `verify-artifact` prüft die Dateizuordnung. Die Snapshot-Datei liegt getrennt vom Spielstand. Der Vergleich wirkt auf die expliziten Eingaben. Die [Engine-Beobachtung](Mod_Observation.md) kann tatsächlich beobachtete Dateizugriffe automatisch einem Save oder Replay zuordnen.
+
+### Automatischer Lobby-Abgleich
+
+Das Standardprofil vergleicht in PlayFab-Lobbys deklarierte `NetworkMode=1`-Pakete und aktivierte native Drittanbieter-Plugins mit `NetworkMode=1`. Der Lobbychat meldet abweichende Versionen oder Inhalte. In diesem Fall gleiche die Pflichtmods ab und starte RoN neu. Eine fehlende RoNFixes-Bestätigung erzeugt einen Hinweis. Gemischte Lobbys können weiterhin starten.
+
+Bei vollständig teilnehmenden Clients stimmt die Lobby vor dem Start über den aktuellen Fingerabdruck ab. Der berücksichtigt auch Aktivierung und Reihenfolge der deklarierten Pakete im Spiel. Eine gleichnamige `.ronmods`-Datei neben der Profil-INI ist für zusätzliche synchronisierte Inhalte optional. [Genauer Ablauf](#exchange-fingerprints-in-a-multiplayer-lobby)
 
 ## Native Plugins
 
@@ -113,7 +129,7 @@ Eine vertrauenswürdige Win32-DLL kann über `[plugins]` im Profil für den Spie
 
 Beim Vorbereiten prüft das Plugin seinen Zielbuild und reicht seine Start-Hooks über `submit_hook` ein. Der Host prüft alle Pläne gemeinsam auf Byteabweichungen und Überschneidungen. Dann installiert er die Hooks und ruft `start` auf. Bei einem Fehler nimmt der Host die Hooks vor dem optionalen Aufräumaufruf `abort` zurück. Erst nach erfolgreichem Bootstrap gibt der Launcher das Spiel frei.
 
-`Modding.ini` startet die Basis ohne voraktivierte Fixes. Wähle mitgelieferte Fixes unter `[fixes]` und Drittanbieter-DLLs unter `[plugins]`. Der mitgelieferte Kamera-Fix verwendet dieselbe Plugin-Schnittstelle wie ein Drittanbieter-Mod. Aktiviere ihn mit `farther_zoom=true` unter `[fixes]`. Die ausgelieferten Standardprofile behalten ihre Einstellungen.
+`Modding.ini` startet die Basis ohne voraktivierte Fixes. Wähle mitgelieferte Fixes unter `[fixes]` und Drittanbieter-DLLs unter `[plugins]`. Der mitgelieferte Kamera-Fix verwendet dieselbe Plugin-Schnittstelle wie ein Drittanbieter-Mod. Aktiviere ihn mit `farther_zoom=true` unter `[fixes]`.
 
 Mitgelieferte DLLs liegen im `plugins`-Ordner neben der Host-DLL. `multiplayer_fixes.dll` verbindet Mehrspieler-Fixes, die gemeinsame Hooks oder nativen Zustand verwenden. `mod_content.dll` liefert die Inhaltsbeobachtung und additiven Regeln. Die einzelnen Schalter unter `[fixes]` bestimmen weiterhin, welche Funktionen aktiviert werden.
 

@@ -41,6 +41,7 @@ struct NativePlugins::State {
     struct Loaded {
         State& owner;
         std::string id;
+        std::wstring path;
         HMODULE library{};
         const RoNFixesPluginV1* descriptor{};
         bool packaged{}, prepared{}, submitting{}, rejected{};
@@ -136,9 +137,22 @@ struct NativePlugins::State {
         return config && id && config->enabled(id) ? 1u : 0u;
     }
 
+    static std::uint32_t __stdcall networked_plugin(void* context, std::uint32_t index,
+                                                    RoNFixesNetworkedPluginV1* entry) noexcept {
+        if (!entry) return 0;
+        for (const auto& plugin : static_cast<Loaded*>(context)->owner.plugins) {
+            if (plugin->packaged || plugin->descriptor->network_mode != 1) continue;
+            if (index-- != 0) continue;
+            *entry = {plugin->descriptor->id, plugin->descriptor->version, plugin->path.c_str()};
+            return 1;
+        }
+        return 0;
+    }
+
     RoNFixesPluginHostV1 host(Loaded& plugin) noexcept {
         return {sizeof(RoNFixesPluginHostV1), game.c_str(), profile.c_str(), log_path.c_str(),
-                restart_mapping, artifact_mapping, &plugin, submit, install_late, remove_late, feature_enabled};
+                restart_mapping, artifact_mapping, &plugin, submit, install_late, remove_late,
+                feature_enabled, networked_plugin};
     }
 };
 
@@ -173,6 +187,7 @@ void NativePlugins::prepare(const Config& config, FeatureSnapshot& snapshot, Log
         auto loaded = std::make_unique<State::Loaded>(*state_, std::string(id), builtin);
         auto& entry = *loaded;
         const auto path = directory / (entry.id + ".dll");
+        entry.path = path.wstring();
         entry.library = LoadLibraryExW(path.c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!entry.library)
