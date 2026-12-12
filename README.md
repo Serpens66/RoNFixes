@@ -4,7 +4,7 @@
 
 # RoNFixes
 
-RoNFixes patches **Rise of Nations: Extended Edition**, Steam build **14787288** (June 2024). It requires a local installation of that build. Launch the game through RoNFixes to apply the fixes.
+RoNFixes hosts native mods and ships optional fixes for **Rise of Nations: Extended Edition**, Steam build **14787288** (June 2024). It requires a local installation of that build. Launch the game through RoNFixes to load the selected plugins.
 
 ## What it fixes
 
@@ -45,6 +45,8 @@ For Linux, use the [Steam and Proton guide](docs/Linux_Steam_Proton.md#english).
 
 Use the [package manifest and validator](docs/Mod_Packages.md) for stable IDs, dependencies, network modes and offline session comparison.
 
+Use [Modding.ini](config/Modding.ini) to start with every shipped fix disabled. Native Win32 mods use the same [plugin interface](docs/Mod_Packages.md#start-a-native-plugin) as the shipped fixes. The host checks and installs their hook plans together.
+
 ## Build or reuse a fix
 
 The [build and packaging guide](docs/Build_and_Packaging.md#english) covers the Win32 build, offline tests and portable packages. The [fix catalog](docs/Fix_Catalog.md#english) links to the module source and its test evidence. For adding or porting a module, see the [hook and rollback contracts](docs/Architecture.md#add-a-module). An independently built Win32 mod can query which RoNFixes features are active and keep its existing behavior when the feature is missing. XML and BHS mods can continue to use regular packages and the optional additive rule format. [Status API](docs/Architecture.md#feature-status-api-v1) · [Additive rule mods](docs/Additive_Mods.md#english)
@@ -70,7 +72,7 @@ Thanks to everyone whose reports, research and tests contributed to RoNFixes.
 
 # RoNFixes
 
-RoNFixes korrigiert Fehler in **Rise of Nations: Extended Edition**, Steam-Build **14787288** (Juni 2024). Du brauchst eine lokale Installation dieses Builds. Starte das Spiel über RoNFixes, um die Fixes zu laden.
+RoNFixes lädt native Mods und bringt optionale Fixes für **Rise of Nations: Extended Edition** mit, Steam-Build **14787288** (Juni 2024). Du brauchst eine lokale Installation dieses Builds. Starte das Spiel über RoNFixes, um die ausgewählten Plugins zu laden.
 
 ## Welche Bugs behebt RoNFixes?
 
@@ -110,6 +112,8 @@ Unter Linux folge der [Anleitung für Steam und Proton](docs/Linux_Steam_Proton.
 ## Mods erstellen
 
 Das [Modpaket- und Prüfwerkzeug](docs/Mod_Packages.md#deutsch) dokumentiert Paket-IDs, Abhängigkeiten, Netzwerkmodi und den Vergleich von Sitzungsdaten.
+
+Mit [Modding.ini](config/Modding.ini) sind alle mitgelieferten Fixes beim Start deaktiviert. Native Win32-Mods verwenden dieselbe [Plugin-Schnittstelle](docs/Mod_Packages.md#native-plugins) wie die mitgelieferten Fixes. Der Host prüft und installiert ihre Hookpläne gemeinsam.
 
 ## Selbst bauen oder einen Fix übernehmen
 

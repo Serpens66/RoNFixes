@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Get-BuiltInPluginFiles.ps1')
 $projectDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 if (!$Destination) { $Destination = Join-Path $projectDirectory 'out\multiplayer-diagnostics' }
 if (!$InstallDirectory) { $InstallDirectory = Join-Path $projectDirectory 'out\experimental' }
@@ -22,6 +23,9 @@ $files = [ordered]@{
     'licenses/Zydis-LICENSE' = Join-Path $install 'licenses\Zydis-LICENSE'
     'licenses/Zycore-LICENSE' = Join-Path $install 'licenses\Zycore-LICENSE'
 }
+foreach ($name in (Get-BuiltInPluginFiles -Directory $install)) {
+    $files[$name] = Join-Path $install $name
+}
 foreach ($path in $files.Values) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "Package source is missing: $path. Run cmake --install before packaging."
@@ -30,6 +34,7 @@ foreach ($path in $files.Values) {
 
 $utf8 = [Text.UTF8Encoding]::new($false)
 [void][IO.Directory]::CreateDirectory((Join-Path $packageDirectory 'licenses'))
+[void][IO.Directory]::CreateDirectory((Join-Path $packageDirectory 'plugins'))
 foreach ($name in $files.Keys) {
     Copy-Item -LiteralPath $files[$name] -Destination (Join-Path $packageDirectory $name)
 }

@@ -22,6 +22,7 @@ APPROVED_0_1_1 = {
     "RoNFixesLauncher.exe": "70a8e628a2c474b86a68de61caee0c7363b753436abecfa9ec1b580c733a7d10",
     "Validation.ini": "330176d8f2a7e87f350b3827924737c58c32bcaa16911806af83a57cc2fbe6f7",
 }
+BUILT_IN_PLUGINS = "built-in-plugins.txt"
 
 
 def sha256(data):
@@ -160,14 +161,23 @@ def release_files(install, config, version, historical=None):
             "include/RoNFixes/feature_status.h": (install / "include" / "RoNFixes" / "feature_status.h").read_bytes(),
             "include/RoNFixes/camera_zoom.h": (install / "include" / "RoNFixes" / "camera_zoom.h").read_bytes(),
             "include/RoNFixes/plugins.h": (install / "include" / "RoNFixes" / "plugins.h").read_bytes(),
-            "plugins/farther_zoom.dll": (install / "plugins" / "farther_zoom.dll").read_bytes(),
             "examples/query_feature.c": (install / "examples" / "query_feature.c").read_bytes(),
         }
+        inventory = (install / BUILT_IN_PLUGINS).read_bytes()
+        names = inventory.decode("ascii").splitlines()
+        if not names or len(set(names)) != len(names) or any(
+                not re.fullmatch(r"[a-z0-9_]+\.dll", name) for name in names):
+            raise ValueError(f"Invalid plugin inventory: {BUILT_IN_PLUGINS}")
+        payload[BUILT_IN_PLUGINS] = inventory
+        for plugin in names:
+            name = f"plugins/{plugin}"
+            data = (install / name).read_bytes()
+            check_debug_paths(name, data)
+            payload[name] = data
         examples = install / "examples" / "mod-packages"
         payload.update({path.relative_to(install).as_posix(): path.read_bytes()
                         for path in examples.rglob("*") if path.is_file()})
         check_debug_paths("RoNFixesMods.exe", payload["RoNFixesMods.exe"])
-        check_debug_paths("plugins/farther_zoom.dll", payload["plugins/farther_zoom.dll"])
         instructions = (ROOT / "docs" / "Portable_Release.md").read_bytes()
     else:
         payload = approved_payload(historical)

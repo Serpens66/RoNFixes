@@ -61,6 +61,8 @@ public:
 bool bind_observed_rules(const std::filesystem::path& generated, const std::filesystem::path& fragment) noexcept;
 void forget_observed_rules(const std::filesystem::path& generated) noexcept;
 void initialize_mod_observation(const std::filesystem::path& game_root);
+// Only after bootstrap hook rollback, before game callbacks can run.
+void abort_mod_observation() noexcept;
 bool enter_observed_context(std::string_view mode) noexcept;
 void leave_observed_context() noexcept;
 void observe_opened_file(std::wstring_view path, RoNFixesModFileSource source) noexcept;

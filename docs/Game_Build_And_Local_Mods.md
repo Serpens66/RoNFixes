@@ -4,7 +4,7 @@
 
 # Game version, asset loading, and local mods
 
-RoNFixes supports the x86 version of Rise of Nations Extended Edition, Steam build **14787288** (June 2024, version `00.2024.06.2000`). Use your own Steam installation of the game. Production code checks the full SHA-256 hash, PE machine type, and CodeView GUID and age. Network modules have their own identity checks. Compatibility requires these checks in addition to the file path and version name. [EXE identity](../src/game/ee2024/build.hpp) · [Loaded module validation](../src/core/runtime.cpp).
+RoNFixes supports the x86 version of Rise of Nations Extended Edition, Steam build **14787288** (June 2024, version `00.2024.06.2000`). Use your own Steam installation of the game. Production code checks the full SHA-256 hash, PE machine type, and CodeView GUID and age. Network modules have their own identity checks. Compatibility requires these checks in addition to the file path and version name. [EXE identity](../src/game/ee2024/build.hpp) · [Multiplayer DLL validation](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 ## Mod status at startup
 
@@ -36,7 +36,7 @@ A native mod can request one extra step through `RoNFixesRequestCameraZoomV1(1)`
 
 # Spielversion, Dateiladen und lokale Mods
 
-RoNFixes unterstützt die x86-Fassung von Rise of Nations Extended Edition, Steam-Build **14787288** (Juni 2024, Version `00.2024.06.2000`). Das Spiel wird über eine eigene Steam-Installation bereitgestellt. Die Produktion prüft vollständige SHA-256, PE-Maschine und CodeView-GUID/Age. Netzwerkmodule haben eigene Identitätsprüfungen. Pfade und Versionsnamen allein bestimmen keine Kompatibilität. [EXE-Identität](../src/game/ee2024/build.hpp) · [Prüfung der geladenen Module](../src/core/runtime.cpp).
+RoNFixes unterstützt die x86-Fassung von Rise of Nations Extended Edition, Steam-Build **14787288** (Juni 2024, Version `00.2024.06.2000`). Das Spiel wird über eine eigene Steam-Installation bereitgestellt. Die Produktion prüft vollständige SHA-256, PE-Maschine und CodeView-GUID/Age. Netzwerkmodule haben eigene Identitätsprüfungen. Pfade und Versionsnamen allein bestimmen keine Kompatibilität. [EXE-Identität](../src/game/ee2024/build.hpp) · [Prüfung der Multiplayer-DLLs](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 ## Modstatus beim Start
 

@@ -1,4 +1,5 @@
 #include "core/config.hpp"
+#include "core/features.hpp"
 #include "core/module.hpp"
 #include "core/platform.hpp"
 #include "game/ee2024/build.hpp"
@@ -9,6 +10,10 @@
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
+
+namespace rf::save_load { ModuleCheck check(const BuildIdentity&); }
+namespace rf::bark_trireme_damage { ModuleCheck check(const BuildIdentity&); }
+namespace rf::object_mask_damage { ModuleCheck check(const BuildIdentity&); }
 
 static void check(bool value,const char* label) { if(!value) throw std::runtime_error(label); }
 template<class F> static void rejects(F&& f,const char* label) { bool failed=false; try { f(); } catch(const std::exception&) { failed=true; } check(failed,label); }
@@ -98,23 +103,18 @@ int wmain(int argc,wchar_t** argv) {
         for(auto which:{0,1,2}) { auto bad=known; if(which==0) bad.sha256[0]='0'; if(which==1) bad.guid[0]='0'; if(which==2) bad.age=2; check(!rf::is_ee2024(bad),"Hash/GUID/age mismatch rejected"); }
         rejects([&]{rf::inspect_pe(std::span(own).first(20));},"Truncated PE rejected");
         auto corrupted=own; corrupted[0]=0; rejects([&]{rf::inspect_pe(corrupted);},"Malformed header rejected");
-        const auto modules = rf::registered_modules();
-        const auto require_module = [modules](std::string_view id) -> const rf::FixModule& {
-            const auto entry = std::ranges::find(modules, id, &rf::FixModule::id);
-            check(entry != modules.end(), "Expected fix module registered");
-            return *entry;
-        };
-        const auto& save_fix = require_module("setupwin_save_load");
-        check(save_fix.check(known).status == rf::Status::ok, "Audited early-check build accepted for experimental tests");
-        require_module("multiplayer_lobby_initialization");
-        require_module("multiplayer_pump_counter");
+        check(rf::save_load::check(known).status == rf::Status::ok,
+              "Audited early-check build accepted for experimental tests");
+        check(rf::fix_plugin("multiplayer_lobby_initialization") == "multiplayer_fixes" &&
+              rf::fix_plugin("multiplayer_pump_counter") == "multiplayer_fixes",
+              "Lobby and pump options use the shared multiplayer package");
 
-        for (const auto id : {"bark_trireme_damage", "object_mask_damage"}) {
-            const auto& damage_fix = require_module(id);
-            check(damage_fix.check(known).status == rf::Status::ok, "Damage fix accepts the audited build");
-            check(damage_fix.check(identity).status == rf::Status::unsupported_build, "Damage fix rejects other builds");
-            check(!config.enabled(id), "Damage fix is opt-in");
+        for (const auto damage_check : {rf::bark_trireme_damage::check, rf::object_mask_damage::check}) {
+            check(damage_check(known).status == rf::Status::ok, "Damage fix accepts the audited build");
+            check(damage_check(identity).status == rf::Status::unsupported_build, "Damage fix rejects other builds");
         }
+        check(!config.enabled("bark_trireme_damage") && !config.enabled("object_mask_damage"),
+              "Damage fixes are opt-in");
         const auto bark_only = rf::parse_config("[fixes]\nbark_trireme_damage=true\n");
         const auto mask_only = rf::parse_config("[fixes]\nobject_mask_damage=true\n");
         check(bark_only.enabled("bark_trireme_damage") && !bark_only.enabled("object_mask_damage"),

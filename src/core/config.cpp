@@ -52,6 +52,14 @@ Config parse_config(std::string_view text) {
         for (auto& [id, enabled] : result.fixes)
             if (!assigned.contains(id)) enabled = false;
     }
+    for (const auto& [id, enabled] : result.plugins) {
+        if (result.fixes.contains(id) && fix_plugin(id) == id) {
+            result.fixes[id] = enabled;
+        } else if (!enabled && is_fix_plugin(id)) {
+            for (auto& [fix, fix_enabled] : result.fixes)
+                if (fix_plugin(fix) == id) fix_enabled = false;
+        }
+    }
     for (const auto& feature : features) {
         if (!result.enabled(feature.id)) continue;
         for (auto required : feature.requires_features)

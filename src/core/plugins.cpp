@@ -1,86 +1,290 @@
 #include "plugins.hpp"
 #include "platform.hpp"
+#include "hooks/manager.hpp"
 #include "fixes/additive_mods/rules.hpp"
-
+#include <psapi.h>
+#include <atomic>
+#include <map>
+#include <mutex>
 #include <set>
 #include <stdexcept>
-#include <utility>
 
 namespace rf {
-NativePlugins::Loaded::~Loaded() {
-    // A started plugin can own live handlers. The launcher tears down the
-    // entire paused process if any startup stage fails.
-    if (library && !started) FreeLibrary(library);
+namespace {
+HookRequest copy_hook(const RoNFixesHookV1& hook, std::string_view owner) {
+    if (hook.size != sizeof(hook) || !hook.image || !hook.name || !*hook.name ||
+        !hook.expected || hook.expected_size < 5 ||
+        (hook.kind != RF_HOOK_MID && hook.kind != RF_HOOK_INLINE))
+        throw std::runtime_error(std::string(owner) + ": invalid hook descriptor");
+    const auto kind = hook.kind == RF_HOOK_MID ? HookKind::mid_hook : HookKind::inline_hook;
+    return {hook.name, hook.rva, {hook.expected, hook.expected + hook.expected_size},
+        kind, hook.destination, hook.original_out,
+        hook.feature_id && *hook.feature_id
+            ? std::string(owner) + "/" + hook.feature_id : std::string(owner)};
 }
 
-NativePlugins::Loaded::Loaded(Loaded&& other) noexcept
-    : library(std::exchange(other.library, nullptr)), descriptor(other.descriptor), started(other.started) {}
+std::unique_ptr<HookManager> image_manager(void* image) {
+    HMODULE module{};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        static_cast<const wchar_t*>(image), &module) || module != image)
+        throw std::runtime_error("Hook plan target must be a loaded image base");
+    const auto path = std::filesystem::path(module_path(module));
+    MODULEINFO bounds{};
+    if (!K32GetModuleInformation(GetCurrentProcess(), module, &bounds, sizeof(bounds)) ||
+        bounds.lpBaseOfDll != image || !bounds.SizeOfImage)
+        throw std::runtime_error("Cannot determine loaded image boundaries");
+    return std::make_unique<HookManager>(module, bounds.SizeOfImage, utf8(path.filename().wstring()));
+}
+}
 
-NativePlugins::NativePlugins(const std::filesystem::path& game, const std::filesystem::path& profile)
-    : game_path_(game.wstring()), profile_path_(std::filesystem::absolute(profile).wstring()) {}
+struct NativePlugins::State {
+    struct Loaded {
+        State& owner;
+        std::string id;
+        HMODULE library{};
+        const RoNFixesPluginV1* descriptor{};
+        bool packaged{}, prepared{}, submitting{}, rejected{};
+        Loaded(State& state, std::string name, bool builtin)
+            : owner(state), id(std::move(name)), packaged(builtin) {}
+        ~Loaded() { if (library) FreeLibrary(library); }
+    };
+    struct Image {
+        void* base{};
+        std::unique_ptr<HookManager> manager;
+        std::vector<HookRequest> plans;
+    };
+    std::wstring game, profile, builtins, log_path;
+    std::uintptr_t restart_mapping{}, artifact_mapping{};
+    const Config* config{};
+    std::vector<std::unique_ptr<Loaded>> plugins;
+    std::vector<Image> images;
+    std::mutex late_mutex;
+    std::atomic<bool> running{};
 
-void NativePlugins::prepare(const Config& config, const FeatureSnapshot& snapshot, Log& log) {
-    const auto directory = std::filesystem::path(profile_path_).parent_path() / L"plugins";
-    std::set<std::string_view> claims;
-    for (const auto& [id, enabled] : config.plugins) {
-        if (!enabled) continue;
-        const auto path = directory / (id + ".dll");
-        const auto module = LoadLibraryExW(path.c_str(), nullptr,
+    ~State() {
+        // Trampolines and their output slots are owned by still-loaded plugins.
+        while (!images.empty()) images.pop_back();
+        for (auto it = plugins.rbegin(); it != plugins.rend(); ++it)
+            if ((*it)->prepared && (*it)->descriptor->abort) (*it)->descriptor->abort();
+    }
+
+    Image& image_for(void* base) {
+        const auto it = std::ranges::find(images, base, &Image::base);
+        if (it != images.end()) return *it;
+        return images.emplace_back(Image{base, image_manager(base), {}});
+    }
+
+    static std::uint32_t __stdcall submit(void* context, const RoNFixesHookV1* hook) noexcept {
+        auto& plugin = *static_cast<Loaded*>(context);
+        try {
+            if (!plugin.submitting || !hook)
+                throw std::runtime_error(plugin.id + ": startup hooks must be submitted in prepare");
+            auto request = copy_hook(*hook, plugin.id);
+            plugin.owner.image_for(hook->image).plans.push_back(std::move(request));
+            return 0;
+        } catch (const std::exception& e) {
+            plugin.rejected = true;
+            runtime_event(e.what());
+        } catch (...) { plugin.rejected = true; }
+        return 1;
+    }
+
+    static std::uint32_t __stdcall install_late(void* context, const RoNFixesHookV1* hooks,
+                                               std::uint32_t count) noexcept {
+        auto& plugin = *static_cast<Loaded*>(context);
+        auto& state = plugin.owner;
+        if (!state.running.load(std::memory_order_acquire) || !hooks || !count) return 1;
+        try {
+            std::vector<HookRequest> plans;
+            plans.reserve(count);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                if (hooks[i].image != hooks[0].image) throw std::runtime_error("Late group must use one image");
+                plans.push_back(copy_hook(hooks[i], plugin.id));
+            }
+            std::scoped_lock lock(state.late_mutex);
+            auto& target = state.image_for(hooks[0].image);
+            try {
+                target.manager->install(plugin.id, plans);
+            } catch (...) {
+                if (!target.manager->count()) state.images.pop_back();
+                throw;
+            }
+            return 0;
+        } catch (const std::exception& e) { runtime_event(e.what()); }
+        catch (...) {}
+        return 1;
+    }
+
+    static std::uint32_t __stdcall remove_late(void* context, void* base) noexcept {
+        auto& plugin = *static_cast<Loaded*>(context);
+        auto& state = plugin.owner;
+        if (!state.running.load(std::memory_order_acquire) || !base) return 1;
+        try {
+            std::scoped_lock lock(state.late_mutex);
+            const auto it = std::ranges::find(state.images, base, &Image::base);
+            if (it == state.images.end()) return 1;
+            it->manager->remove(plugin.id);
+            if (!it->manager->count()) state.images.erase(it);
+            return 0;
+        } catch (const std::exception& e) { runtime_event(e.what()); }
+        catch (...) {}
+        return 1;
+    }
+
+    static std::uint32_t __stdcall feature_enabled(void* context, const char* id) noexcept {
+        const auto* config = static_cast<Loaded*>(context)->owner.config;
+        return config && id && config->enabled(id) ? 1u : 0u;
+    }
+
+    RoNFixesPluginHostV1 host(Loaded& plugin) noexcept {
+        return {sizeof(RoNFixesPluginHostV1), game.c_str(), profile.c_str(), log_path.c_str(),
+                restart_mapping, artifact_mapping, &plugin, submit, install_late, remove_late, feature_enabled};
+    }
+};
+
+NativePlugins::NativePlugins(const std::filesystem::path& game, const std::filesystem::path& profile,
+                             const std::filesystem::path& builtins, const std::filesystem::path& log,
+                             std::uintptr_t restart_mapping, std::uintptr_t artifact_mapping)
+    : state_(std::make_unique<State>()) {
+    state_->game = game.wstring();
+    state_->profile = std::filesystem::absolute(profile).wstring();
+    state_->builtins = builtins.wstring();
+    state_->log_path = log.wstring();
+    state_->restart_mapping = restart_mapping;
+    state_->artifact_mapping = artifact_mapping;
+}
+NativePlugins::~NativePlugins() = default;
+
+void NativePlugins::queue(void* image, HookRequest hook) {
+    state_->image_for(image).plans.push_back(std::move(hook));
+}
+
+void NativePlugins::prepare(const Config& config, FeatureSnapshot& snapshot, Log& log, bool fixture) {
+    state_->config = &config;
+    std::set<std::string_view> packaged;
+    if (!fixture) {
+        for (const auto& feature : features)
+            if (config.enabled(feature.id)) packaged.insert(fix_plugin(feature.id));
+        for (const auto& [id, enabled] : config.plugins)
+            if (enabled && is_fix_plugin(id)) packaged.insert(id);
+    }
+    const auto profile_plugins = std::filesystem::path(state_->profile).parent_path() / L"plugins";
+    auto load = [&](std::string_view id, const std::filesystem::path& directory, bool builtin) {
+        auto loaded = std::make_unique<State::Loaded>(*state_, std::string(id), builtin);
+        auto& entry = *loaded;
+        const auto path = directory / (entry.id + ".dll");
+        entry.library = LoadLibraryExW(path.c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (!module) {
-            const auto code = GetLastError();
-            throw std::runtime_error(id + ": cannot load plugin (Win32 " + std::to_string(code) + ")");
-        }
-        Loaded loaded(module);
+        if (!entry.library)
+            throw std::runtime_error(entry.id + ": cannot load plugin (Win32 " + std::to_string(GetLastError()) + ")");
         const auto describe = reinterpret_cast<RoNFixesGetPluginV1Fn>(
-            GetProcAddress(module, RONFIXES_GET_PLUGIN_V1_EXPORT));
+            GetProcAddress(entry.library, RONFIXES_GET_PLUGIN_V1_EXPORT));
         const auto* plugin = describe ? describe() : nullptr;
         if (!plugin || plugin->size != sizeof(RoNFixesPluginV1) ||
             !plugin->id || id != plugin->id || !plugin->version || !*plugin->version ||
             plugin->network_mode > 1 || !plugin->prepare || !plugin->start)
-            throw std::runtime_error(id + ": missing or invalid V1 descriptor");
+            throw std::runtime_error(entry.id + ": missing or invalid V1 descriptor");
         try { static_cast<void>(additive_mods::parse_mod_version(plugin->version)); }
-        catch (const std::runtime_error& error) { throw std::runtime_error(id + ": " + error.what()); }
-        if (const auto* required = plugin->required_feature) {
-            const auto state = snapshot.status(required);
-            if (state != RF_FEATURE_ACTIVE && state != RF_FEATURE_ACTIVE_VIA_BUNDLE)
-                throw std::runtime_error(id + ": requires active RoNFixes feature " + required);
+        catch (const std::runtime_error& error) { throw std::runtime_error(entry.id + ": " + error.what()); }
+        entry.descriptor = plugin;
+        state_->plugins.push_back(std::move(loaded));
+    };
+    for (auto id : packaged) load(id, state_->builtins, true);
+    for (const auto& [id, enabled] : config.plugins)
+        if (enabled && !is_fix_plugin(id)) load(id, profile_plugins, false);
+
+    std::set<std::string_view> claims;
+    for (auto& entry : state_->plugins) {
+        auto& plugin = *entry;
+        const auto& descriptor = *plugin.descriptor;
+        const auto active = [&](const char* id) {
+            const auto status = snapshot.status(id);
+            return status == RF_FEATURE_ACTIVE || status == RF_FEATURE_ACTIVE_VIA_BUNDLE;
+        };
+        if (const auto* required = descriptor.required_feature; required && !active(required))
+            throw std::runtime_error(plugin.id + ": requires active RoNFixes feature " + required);
+        if (const auto* claim = descriptor.exclusive_capability) {
+            if (!valid_feature_id(claim)) throw std::runtime_error(plugin.id + ": invalid exclusive capability");
+            if (active(claim) || !claims.insert(claim).second)
+                throw std::runtime_error(plugin.id + ": exclusive capability already owned: " + claim);
         }
-        if (const auto* claim = plugin->exclusive_capability) {
-            if (!valid_feature_id(claim)) throw std::runtime_error(id + ": invalid exclusive capability");
-            const auto state = snapshot.status(claim);
-            if (state == RF_FEATURE_ACTIVE || state == RF_FEATURE_ACTIVE_VIA_BUNDLE || !claims.insert(claim).second)
-                throw std::runtime_error(id + ": exclusive capability already owned: " + claim);
+        const auto host = state_->host(plugin);
+        plugin.prepared = true;
+        plugin.submitting = true;
+        const auto result = descriptor.prepare(&host);
+        plugin.submitting = false;
+        if (result || plugin.rejected)
+            throw std::runtime_error(plugin.id + ": prepare refused (status " + std::to_string(result) + ")");
+        if (plugin.packaged) {
+            for (const auto& feature : features) {
+                if (fix_plugin(feature.id) != plugin.id || !config.enabled(feature.id)) continue;
+                if (!descriptor.feature_status || descriptor.feature_status(feature.id.data()) == RF_FEATURE_ACTIVE)
+                    snapshot.mark_active(feature.id);
+            }
+            snapshot.apply_bundles();
         }
-        loaded.descriptor = plugin;
-        plugins_.push_back(std::move(loaded));
+        log.write("Plugin prepared: " + plugin.id);
     }
 
-    const RoNFixesPluginHostV1 host{sizeof(RoNFixesPluginHostV1), game_path_.c_str(), profile_path_.c_str()};
-    for (const auto& plugin : plugins_) {
-        const auto result = plugin.descriptor->prepare(&host);
-        if (result) throw std::runtime_error(std::string(plugin.descriptor->id)
-            + ": prepare refused (status " + std::to_string(result) + ")");
-        log.write(std::string("Plugin prepared: ") + plugin.descriptor->id);
+    // Validate every image and every plugin before modifying any game bytes.
+    std::set<void**> slots;
+    for (const auto& target : state_->images) {
+        for (const auto& plan : target.plans)
+            if (plan.original_out && !slots.insert(plan.original_out).second)
+                throw std::runtime_error("Original trampoline receiver used twice: " + plan.feature_id + "/" + plan.name);
+        target.manager->validate(target.plans);
     }
 }
 
 void NativePlugins::start(Log& log) {
-    const RoNFixesPluginHostV1 host{sizeof(RoNFixesPluginHostV1), game_path_.c_str(), profile_path_.c_str()};
-    for (auto& plugin : plugins_) {
-        plugin.started = true;
-        const auto& descriptor = *plugin.descriptor;
+    for (auto& target : state_->images) target.manager->install("startup plugins", target.plans);
+    for (auto& plugin : state_->plugins) {
+        const auto host = state_->host(*plugin);
+        const auto& descriptor = *plugin->descriptor;
         const auto result = descriptor.start(&host);
-        if (result) throw std::runtime_error(std::string(descriptor.id)
-            + ": start refused (status " + std::to_string(result) + ")");
-        log.write(std::string("Plugin active: ") + descriptor.id + " " + descriptor.version
+        if (result) throw std::runtime_error(plugin->id + ": start refused (status " + std::to_string(result) + ")");
+        log.write("Plugin active: " + plugin->id + " " + descriptor.version
             + " NetworkMode=" + std::to_string(descriptor.network_mode));
     }
+    for (const auto& target : state_->images) {
+        const auto path = std::filesystem::path(module_path(static_cast<HMODULE>(target.base)));
+        const auto name = path.filename().wstring();
+        const auto prefix = target.base == GetModuleHandleW(nullptr) ? "hooks" :
+            name == L"CrossplayProxy.dll" ? "proxy_hooks" :
+            name == L"CrossplayNetLib.dll" ? "net_hooks" :
+            name == L"PlayFabMultiplayerWin.dll" ? "sdk_hooks" : "image_hooks";
+        log.write(std::string("READY ") + prefix + "=" + std::to_string(target.manager->count()));
+    }
+    if (std::ranges::none_of(state_->images, [](const auto& target) {
+            return target.base == GetModuleHandleW(nullptr);
+        })) log.write("READY hooks=0");
 }
-bool NativePlugins::started_provider(std::string_view id, std::string_view capability) const noexcept {
-    return std::ranges::any_of(plugins_, [&](const Loaded& plugin) {
-        return plugin.started && plugin.descriptor->id == id && plugin.descriptor->exclusive_capability
-            && plugin.descriptor->exclusive_capability == capability;
-    });
+
+// Keep the manager, plugin libraries and callback contexts alive until process exit.
+void NativePlugins::retain() noexcept {
+    state_->restart_mapping = 0;
+    state_->artifact_mapping = 0;
+    state_->config = nullptr;
+    state_->running.store(true, std::memory_order_release);
+}
+
+std::uint32_t NativePlugins::status(std::string_view feature, std::uint32_t published) const noexcept {
+    if (published != RF_FEATURE_ACTIVE) return published;
+    const auto id = fix_plugin(feature);
+    for (const auto& plugin : state_->plugins) {
+        if (plugin->packaged && plugin->id == id && plugin->descriptor->feature_status) {
+            // The caller's bounded feature bytes need not have a terminator.
+            const auto index = feature_index(feature);
+            if (index != feature_count)
+                return plugin->descriptor->feature_status(features[index].id.data());
+        }
+    }
+    return published;
+}
+
+FARPROC NativePlugins::find_export(std::string_view id, const char* name) const noexcept {
+    for (const auto& plugin : state_->plugins)
+        if (plugin->packaged && plugin->id == id) return GetProcAddress(plugin->library, name);
+    return nullptr;
 }
 }

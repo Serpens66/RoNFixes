@@ -35,6 +35,7 @@ def main():
     parser.add_argument("--bin", type=Path, required=True)
     parser.add_argument("--fixture-dir", type=Path)
     parser.add_argument("--plugin", type=Path)
+    parser.add_argument("--hook-plugin", type=Path)
     args = parser.parse_args()
     binary = args.bin.resolve()
     fixtures = args.fixture_dir.resolve() if args.fixture_dir else binary
@@ -92,6 +93,30 @@ def main():
                 print(f"PASS {name}: status={expected}; entry released={expected == 0}")
             check_snapshot_tools(binary / "RoNFixesMods.exe", root)
 
+        if args.hook_plugin:
+            plugins = root / "plugins"
+            plugins.mkdir(exist_ok=True)
+            shutil.copyfile(args.hook_plugin, plugins / "fixture_hook.dll")
+            for name, defaults, expected, message in (
+                ("plugin-hook", False, 0, "Plugin active: fixture_hook"),
+                ("plugin-overlap", True, 16, "Overlapping requested hook contracts"),
+                ("plugin-bytes", False, 16, "Instruction bytes differ"),
+                ("plugin-rollback", False, 16, "hook and trampoline restored before abort callback"),
+            ):
+                config = root / (name + ".ini")
+                host = "" if defaults else "[host]\nfix_defaults=false\n"
+                config.write_text(host + "[plugins]\nfixture_hook=true\n", encoding="ascii")
+                log = root / (name + ".log")
+                result = subprocess.run([str(launcher), "--game", str(fixture), "--dll", str(probe),
+                                         "--config", str(config), "--log", str(log), "--",
+                                         "space argument", 'quote"argument', "trailing\\", "--native-hook-plugin"],
+                                        capture_output=True, text=True, timeout=40)
+                evidence = log.read_text(encoding="utf-8")
+                assert result.returncode == expected and message in evidence, (name, result.returncode, evidence)
+                assert ("APPLICATION_RELEASED" in evidence) == (expected == 0), (name, evidence)
+                if expected:
+                    assert "Plugin active:" not in evidence and "fixture_hook" in evidence, (name, evidence)
+                print(f"PASS {name}: status={expected}; entry released={expected == 0}")
 
 if __name__ == "__main__":
     main()

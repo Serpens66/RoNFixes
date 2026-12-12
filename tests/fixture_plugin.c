@@ -6,20 +6,67 @@
 
 static LONG phase;
 
+#ifdef RF_FIXTURE_HOOK_PLUGIN
+typedef DWORD (WINAPI *Target)(void);
+static void* original;
+static Target fixture_target;
+static wchar_t rollback_log[1024];
+static DWORD WINAPI destination(void) { return ((Target)original)() + 81; }
+#endif
+
 static uint32_t __stdcall prepare(const RoNFixesPluginHostV1* host) {
     if (!host || host->size != sizeof(*host) || !host->game_exe || !host->profile)
         return ERROR_INVALID_PARAMETER;
-    return InterlockedCompareExchange(&phase, 1, 0) == 0 ? 0 : ERROR_INVALID_STATE;
+    if (InterlockedCompareExchange(&phase, 1, 0) != 0) return ERROR_INVALID_STATE;
+#ifdef RF_FIXTURE_HOOK_PLUGIN
+    HMODULE image = GetModuleHandleW(NULL);
+    FARPROC target = GetProcAddress(image, "RoNFixesFixtureTarget");
+    if (!target || !host->submit_hook) return ERROR_INVALID_PARAMETER;
+    fixture_target = (Target)target;
+    if (wcsstr(host->profile, L"plugin-rollback.ini"))
+        wcscpy_s(rollback_log, sizeof(rollback_log) / sizeof(*rollback_log), host->log_path);
+    uint8_t bytes[] = {0xb8, 0x07, 0, 0, 0, 0xc3};
+    if (wcsstr(host->profile, L"plugin-bytes.ini")) bytes[1] = 8;
+    const RoNFixesHookV1 hook = {
+        sizeof(RoNFixesHookV1), image, (uint32_t)((uintptr_t)target - (uintptr_t)image),
+        "external_fixture_target", "fixture_hook", bytes, sizeof(bytes), RF_HOOK_INLINE,
+        (void*)destination, &original
+    };
+    return host->submit_hook(host->context, &hook);
+#else
+    return 0;
+#endif
 }
 
 static uint32_t __stdcall start(const RoNFixesPluginHostV1* host) {
     (void)host;
+#ifdef RF_FIXTURE_HOOK_PLUGIN
+    if (!original || ((Target)original)() != 7) return ERROR_INVALID_STATE;
+    if (*rollback_log) return ERROR_CANCELLED;
+#endif
     return InterlockedCompareExchange(&phase, 2, 1) == 1 ? 0 : ERROR_INVALID_STATE;
 }
 
+#ifdef RF_FIXTURE_HOOK_PLUGIN
+static void __stdcall abort_fixture(void) {
+    if (!*rollback_log || original || fixture_target() != 7) return;
+    HANDLE log = CreateFileW(rollback_log, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (log == INVALID_HANDLE_VALUE) return;
+    const char evidence[] = "Fixture: hook and trampoline restored before abort callback\r\n";
+    DWORD written;
+    WriteFile(log, evidence, sizeof(evidence) - 1, &written, NULL);
+    CloseHandle(log);
+}
+#endif
+
 const RoNFixesPluginV1* __stdcall RoNFixesGetPluginV1(void) {
     static const RoNFixesPluginV1 data = {
-        sizeof(RoNFixesPluginV1), "fixture_plugin", "1.0.0", 0, "farther_zoom", 0, prepare, start
+#ifdef RF_FIXTURE_HOOK_PLUGIN
+        sizeof(RoNFixesPluginV1), "fixture_hook", "1.0.0", 0, NULL, NULL, prepare, start, NULL, abort_fixture
+#else
+        sizeof(RoNFixesPluginV1), "fixture_plugin", "1.0.0", 0, "farther_zoom", NULL, prepare, start, NULL, NULL
+#endif
     };
     return &data;
 }

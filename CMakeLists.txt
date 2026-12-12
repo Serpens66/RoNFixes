@@ -29,27 +29,64 @@ FetchContent_GetProperties(Zydis SOURCE_DIR ronfixes_zydis_source)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 add_library(ronfixes_core STATIC src/core/config.cpp src/core/platform.cpp src/core/plugins.cpp
-  src/game/ee2024/build.cpp src/hooks/manager.cpp src/fixes/setupwin_save_load/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_ready_slot_guard/module.cpp src/fixes/multiplayer_pump_counter/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_mod_description/module.cpp src/fixes/multiplayer_mod_description/routing.cpp
+  src/game/ee2024/build.cpp src/hooks/manager.cpp src/fixes/additive_mods/rules.cpp
+  src/mods/package_set.cpp src/mods/session_snapshot.cpp src/mods/artifact_sidecar.cpp)
+add_library(ronfixes_fix_common STATIC src/fixes/setupwin_save_load/module.cpp)
+target_link_libraries(ronfixes_fix_common PUBLIC ronfixes_core)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/setupwin_save_load/attempt.cpp src/fixes/multiplayer_diagnostics/module.cpp src/fixes/multiplayer_apply/module.cpp src/fixes/multiplayer_member_batch/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_ready_slot_guard/module.cpp src/fixes/multiplayer_pump_counter/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_mod_description/module.cpp src/fixes/multiplayer_mod_description/routing.cpp
   src/fixes/multiplayer_mod_acquisition/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/multiplayer_lobby_initialization/module.cpp src/fixes/multiplayer_join_failure/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/farther_zoom/module.cpp src/fixes/input/module.cpp src/fixes/graphics_device_diagnostics/module.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/terrain_vertex_growth/module.cpp src/fixes/terrain_vertex_growth/recovery.cpp)
-target_sources(ronfixes_core PRIVATE src/fixes/local_mod_scripts/module.cpp src/fixes/local_mod_startup/module.cpp src/fixes/game_restart/module.cpp src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
-target_sources(ronfixes_core PRIVATE
-  src/fixes/additive_mods/module.cpp src/fixes/additive_mods/rules.cpp src/fixes/additive_mods/dialog.cpp
-  src/mods/package_set.cpp src/mods/session_snapshot.cpp src/mods/runtime_observation.cpp src/mods/artifact_sidecar.cpp
+target_sources(ronfixes_fix_common PRIVATE src/fixes/multiplayer_lobby_initialization/module.cpp src/fixes/multiplayer_join_failure/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/farther_zoom/module.cpp src/fixes/input/module.cpp src/fixes/graphics_device_diagnostics/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/terrain_vertex_growth/module.cpp src/fixes/terrain_vertex_growth/recovery.cpp)
+target_sources(ronfixes_fix_common PRIVATE src/fixes/local_mod_scripts/module.cpp src/fixes/local_mod_startup/module.cpp src/fixes/game_restart/module.cpp src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE
+  src/fixes/additive_mods/module.cpp src/fixes/additive_mods/dialog.cpp src/mods/runtime_observation.cpp
   src/fixes/mod_observation/module.cpp src/fixes/mod_observation/context.cpp src/fixes/mod_observation/artifact.cpp)
 target_include_directories(ronfixes_core PUBLIC src include)
 target_link_libraries(ronfixes_core PUBLIC safetyhook::safetyhook bcrypt ole32 oleaut32 comctl32)
 target_compile_definitions(ronfixes_core PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(ronfixes_core PUBLIC /W4 /permissive- /utf-8 /EHsc)
 
-add_library(RoNFixes SHARED src/core/runtime.cpp src/core/exports.def src/fixes/bundle.cpp src/fixes/bundle_modules.cpp
+add_library(RoNFixes SHARED src/core/runtime.cpp src/core/exports.def)
+target_link_libraries(RoNFixes PRIVATE ronfixes_core)
+
+function(ronfixes_plugin id source)
+  set(target "ronfixes_plugin_${id}")
+  add_library("${target}" SHARED "${source}")
+  target_link_libraries("${target}" PRIVATE ronfixes_fix_common)
+  set_target_properties("${target}" PROPERTIES
+    OUTPUT_NAME "${id}" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>/plugins")
+  set_property(GLOBAL APPEND PROPERTY RONFIXES_PLUGIN_TARGETS "${target}")
+  set_property(GLOBAL APPEND PROPERTY RONFIXES_PLUGIN_FILES "${id}.dll")
+endfunction()
+
+function(ronfixes_standalone_fix id implementation hooks)
+  ronfixes_plugin("${id}" src/fixes/standalone_plugin.cpp)
+  target_compile_definitions("ronfixes_plugin_${id}" PRIVATE
+    RF_FIX_PLUGIN_ID="${id}" RF_FIX_NAMESPACE=${implementation} RF_FIX_HOOK_NAME=${hooks})
+endfunction()
+
+ronfixes_standalone_fix(setupwin_save_load save_load hooks)
+ronfixes_standalone_fix(local_mod_startup local_mod_startup hooks)
+ronfixes_standalone_fix(local_mod_scripts local_mod_scripts hooks)
+ronfixes_standalone_fix(bark_trireme_damage bark_trireme_damage hooks)
+ronfixes_standalone_fix(object_mask_damage object_mask_damage hooks)
+target_compile_definitions(ronfixes_plugin_bark_trireme_damage PRIVATE RF_FIX_NETWORK_MODE=1)
+target_compile_definitions(ronfixes_plugin_object_mask_damage PRIVATE RF_FIX_NETWORK_MODE=1)
+ronfixes_standalone_fix(build_shift_click input shift_click_hooks)
+ronfixes_standalone_fix(build_right_click_cancel input right_click_hooks)
+ronfixes_standalone_fix(scale_click_drag_distance input drag_distance_hooks)
+ronfixes_standalone_fix(terrain_vertex_growth terrain_vertex_growth hooks)
+ronfixes_plugin(farther_zoom src/fixes/farther_zoom/plugin.cpp)
+ronfixes_plugin(game_restart src/fixes/game_restart/plugin.cpp)
+ronfixes_plugin(graphics_device_diagnostics src/fixes/graphics_device_diagnostics/plugin.cpp)
+ronfixes_plugin(mod_content src/fixes/mod_content/plugin.cpp)
+ronfixes_plugin(multiplayer_fixes src/fixes/multiplayer_fixes/plugin.cpp)
+target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
   src/fixes/multiplayer_member_removed/module.cpp src/fixes/multiplayer_context_retention/module.cpp src/fixes/multiplayer_create_error/module.cpp src/fixes/multiplayer_session_failure/module.cpp src/fixes/multiplayer_owner_guard/module.cpp)
-target_sources(RoNFixes PRIVATE
+target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
   src/fixes/multiplayer_text_codec/create_entry.cpp
   src/fixes/multiplayer_text_codec/receive_routing.cpp
   src/fixes/multiplayer_text_codec/sender_hooks.cpp
@@ -108,11 +145,12 @@ target_sources(RoNFixes PRIVATE
   src/fixes/multiplayer_creation_attempt/cleanup.cpp
   src/fixes/multiplayer_creation_attempt/rollback.cpp
   src/fixes/multiplayer_close_guard/module.cpp src/fixes/multiplayer_create_failure_stop/module.cpp)
-target_link_libraries(RoNFixes PRIVATE ronfixes_core)
-add_library(RoNFixesFartherZoomPlugin SHARED src/fixes/farther_zoom/plugin.cpp)
-target_link_libraries(RoNFixesFartherZoomPlugin PRIVATE ronfixes_core)
-set_target_properties(RoNFixesFartherZoomPlugin PROPERTIES
-  OUTPUT_NAME farther_zoom RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>/plugins")
+get_property(ronfixes_plugin_targets GLOBAL PROPERTY RONFIXES_PLUGIN_TARGETS)
+get_property(ronfixes_plugin_files GLOBAL PROPERTY RONFIXES_PLUGIN_FILES)
+list(SORT ronfixes_plugin_files)
+list(JOIN ronfixes_plugin_files "\n" ronfixes_plugin_manifest)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/built-in-plugins.txt" CONTENT "${ronfixes_plugin_manifest}\n")
+add_dependencies(RoNFixes ${ronfixes_plugin_targets})
 add_executable(RoNFixesLauncher src/launcher/main.cpp)
 target_link_libraries(RoNFixesLauncher PRIVATE ronfixes_core)
 add_executable(RoNFixesMods src/mods/main.cpp)
@@ -120,12 +158,17 @@ target_link_libraries(RoNFixesMods PRIVATE ronfixes_core)
 add_custom_command(TARGET RoNFixes POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_SOURCE_DIR}/config/RoNFixes.ini" "${CMAKE_SOURCE_DIR}/config/AllesAus.ini" "${CMAKE_SOURCE_DIR}/config/Modding.ini"
+    "${CMAKE_BINARY_DIR}/built-in-plugins.txt"
     "$<TARGET_FILE_DIR:RoNFixes>")
 
 include(CTest)
 set(RONFIXES_GAME_DIR "" CACHE PATH "Optional directory of the exact supported game build for binary-backed tests")
 set(RONFIXES_NATIVE_FIXTURE_DIR "" CACHE PATH "Optional directory of original-code fixtures for additional native tests")
 option(RONFIXES_INSTALL_SYMBOLS "Install debugging PDB files (for local development)" OFF)
+if(BUILD_TESTING)
+  # Standalone native contract tests link the same adapter objects as the DLLs.
+  link_libraries(ronfixes_fix_common)
+endif()
 if(BUILD_TESTING)
   if(RONFIXES_GAME_DIR)
     if(NOT IS_DIRECTORY "${RONFIXES_GAME_DIR}")
@@ -768,7 +811,7 @@ if(BUILD_TESTING)
     add_test(NAME save_hook_contracts COMMAND RoNFixesSaveHookTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
     set_tests_properties(save_hook_contracts PROPERTIES LABELS "game")
   endif()
-  add_executable(RoNFixesTests tests/core_tests.cpp src/hooks/manager.cpp src/fixes/bundle_modules.cpp)
+  add_executable(RoNFixesTests tests/core_tests.cpp src/hooks/manager.cpp)
   target_compile_definitions(RoNFixesTests PRIVATE RONFIXES_TESTING=1)
   target_link_libraries(RoNFixesTests PRIVATE ronfixes_core shell32)
   add_executable(RoNFixesFeatureStatusTests tests/feature_status_tests.cpp)
@@ -780,6 +823,10 @@ if(BUILD_TESTING)
   add_library(RoNFixesFixturePlugin SHARED tests/fixture_plugin.c)
   target_include_directories(RoNFixesFixturePlugin PRIVATE include)
   set_target_properties(RoNFixesFixturePlugin PROPERTIES OUTPUT_NAME fixture_plugin)
+  add_library(RoNFixesFixtureHookPlugin SHARED tests/fixture_plugin.c)
+  target_include_directories(RoNFixesFixtureHookPlugin PRIVATE include)
+  target_compile_definitions(RoNFixesFixtureHookPlugin PRIVATE RF_FIXTURE_HOOK_PLUGIN=1)
+  set_target_properties(RoNFixesFixtureHookPlugin PROPERTIES OUTPUT_NAME fixture_hook)
   add_library(RoNFixesProbe SHARED src/core/runtime.cpp src/core/exports.def)
   target_compile_definitions(RoNFixesProbe PRIVATE RONFIXES_TEST_HOST=1)
   target_link_libraries(RoNFixesProbe PRIVATE ronfixes_core)
@@ -826,13 +873,15 @@ if(BUILD_TESTING)
   set(RONFIXES_PYTHON "" CACHE FILEPATH "Optional Python interpreter for integration and wrapper tests")
   if(RONFIXES_PYTHON)
     add_test(NAME bootstrap_contracts COMMAND "${RONFIXES_PYTHON}" -P "${CMAKE_SOURCE_DIR}/tests/bootstrap_test.py"
-      --bin "$<TARGET_FILE_DIR:RoNFixesFixture>" --plugin "$<TARGET_FILE:RoNFixesFixturePlugin>")
+      --bin "$<TARGET_FILE_DIR:RoNFixesFixture>" --plugin "$<TARGET_FILE:RoNFixesFixturePlugin>"
+      --hook-plugin "$<TARGET_FILE:RoNFixesFixtureHookPlugin>")
     add_test(NAME proton_argument_wrapper COMMAND "${RONFIXES_PYTHON}" -P "${CMAKE_SOURCE_DIR}/tests/proton_wrapper_test.py")
     set_tests_properties(bootstrap_contracts PROPERTIES TIMEOUT 180)
   endif()
 endif()
 install(TARGETS RoNFixes RoNFixesLauncher RoNFixesMods RUNTIME DESTINATION .)
-install(TARGETS RoNFixesFartherZoomPlugin RUNTIME DESTINATION plugins)
+install(TARGETS ${ronfixes_plugin_targets} RUNTIME DESTINATION plugins)
+install(FILES "${CMAKE_BINARY_DIR}/built-in-plugins.txt" DESTINATION .)
 install(DIRECTORY examples/mod-packages/ DESTINATION examples/mod-packages)
 install(FILES config/RoNFixes.ini config/AllesAus.ini config/Modding.ini DESTINATION .)
 install(FILES include/RoNFixes/feature_status.h include/RoNFixes/camera_zoom.h include/RoNFixes/mod_events.h include/RoNFixes/plugins.h
@@ -849,6 +898,9 @@ install(FILES "${ronfixes_zydis_source}/LICENSE" DESTINATION licenses RENAME Zyd
 install(FILES "${ronfixes_zydis_source}/dependencies/zycore/LICENSE" DESTINATION licenses RENAME Zycore-LICENSE)
 if(RONFIXES_INSTALL_SYMBOLS)
   install(FILES "$<TARGET_PDB_FILE:RoNFixes>" "$<TARGET_PDB_FILE:RoNFixesLauncher>" DESTINATION symbols)
+  foreach(plugin IN LISTS ronfixes_plugin_targets)
+    install(FILES "$<TARGET_PDB_FILE:${plugin}>" DESTINATION symbols)
+  endforeach()
 endif()
 if(BUILD_TESTING)
   install(TARGETS RoNFixesFixture RoNFixesProbe RoNFixesTests RoNFixesSaveAttemptTests RUNTIME DESTINATION tests)

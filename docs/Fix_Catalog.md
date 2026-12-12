@@ -94,7 +94,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 ## Dependencies and shared hook sites
 
-The table omits the shared `multiplayer_` prefix from setting names. [INI validation](../src/core/config.cpp) · [Runtime registration and composition](../src/core/runtime.cpp).
+The table omits the shared `multiplayer_` prefix from setting names. [INI validation](../src/core/config.cpp) · [Multiplayer plugin composition](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 | Setting | Required settings |
 | --- | --- |
@@ -107,7 +107,7 @@ The table omits the shared `multiplayer_` prefix from setting names. [INI valida
 | `text_transport` | `lobby_admission`, `update_completion`, `lifecycle`, `callback_lifetime`, `event_batch`, `search_recovery`, `rejected_create`, `rejected_update` |
 
 - `connection_deadline` includes the Ready slot check. `search_recovery` also handles the failure exit provided by `search_failure`. `text_transport` owns the create entry point along with the shared receive hooks for array cleanup and moving maps into the cache.
-- `event_batch` and `update_completion` share an update entry point. `lobby_admission` composes its return hook with other join fixes. `multiplayer_diagnostics` and `multiplayer_create_error` can share a branch that handles create results. Preserve the call order and ownership transfers from `runtime.cpp` when porting one of these bundles.
+- `event_batch` and `update_completion` share an update entry point. `lobby_admission` composes its return hook with other join fixes. `multiplayer_diagnostics` and `multiplayer_create_error` can share a branch that handles create results. Preserve the call order and ownership transfers from the [multiplayer plugin](../src/fixes/multiplayer_fixes/plugin.cpp) when porting one of these bundles.
 - The callback and codec directories also contain helpers and native test candidates. Check whether a feature is registered before relying on a source file at runtime. The [status API](Architecture.md#feature-status-api-v1) reports the installed feature, including behavior supplied by a bundle.
 
 ## In-game evidence
@@ -211,7 +211,7 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 
 ## Abhängigkeiten und gemeinsame Hook-Stellen
 
-In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplayer_` weg. [INI-Prüfung](../src/core/config.cpp) · [Laufzeit-Registrierung und Zusammensetzung](../src/core/runtime.cpp).
+In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplayer_` weg. [INI-Prüfung](../src/core/config.cpp) · [Zusammensetzung im Multiplayer-Plugin](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 | Schalter | Erforderliche Schalter |
 | --- | --- |
@@ -224,7 +224,7 @@ In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplaye
 | `text_transport` | `lobby_admission`, `update_completion`, `lifecycle`, `callback_lifetime`, `event_batch`, `search_recovery`, `rejected_create`, `rejected_update` |
 
 - `connection_deadline` enthält die Ready-Slot-Prüfung. `search_recovery` besitzt den Fehlerausstieg aus `search_failure` mit. `text_transport` besitzt auch den Create-Einstieg und die gemeinsamen Empfangsstellen für Array-Bereinigung und Cache-Verschiebung.
-- `event_batch` und `update_completion` teilen sich einen Update-Einstieg. `lobby_admission` setzt seinen Rückkehrhook mit anderen Join-Korrekturen zusammen. `multiplayer_diagnostics` und `multiplayer_create_error` können denselben Create-Ergebniszweig gemeinsam verwenden. Bei Übernahme eines solchen Bündels müssen Aufrufreihenfolge und Besitzübergänge aus `runtime.cpp` erhalten bleiben.
+- `event_batch` und `update_completion` teilen sich einen Update-Einstieg. `lobby_admission` setzt seinen Rückkehrhook mit anderen Join-Korrekturen zusammen. `multiplayer_diagnostics` und `multiplayer_create_error` können denselben Create-Ergebniszweig gemeinsam verwenden. Bei Übernahme eines solchen Bündels müssen Aufrufreihenfolge und Besitzübergänge aus dem [Multiplayer-Plugin](../src/fixes/multiplayer_fixes/plugin.cpp) erhalten bleiben.
 - Die Callback- und Codec-Ordner enthalten zusätzlich Hilfsfunktionen und native Testkandidaten. Vor der Nutzung im Spiel prüfen, ob die jeweilige Funktion registriert ist. Die [Status-API](Architecture.md#status-api-v1) meldet installierte Funktionen einschließlich der Teilfunktionen aktiver Gesamtmodule.
 
 ## Laufzeitnachweise

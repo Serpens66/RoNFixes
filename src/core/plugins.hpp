@@ -4,29 +4,25 @@
 #include <RoNFixes/plugins.h>
 #include <windows.h>
 #include <filesystem>
-#include <vector>
+#include <memory>
 
 namespace rf {
 class Log;
+struct HookRequest;
 
 class NativePlugins {
-    struct Loaded {
-        HMODULE library{};
-        const RoNFixesPluginV1* descriptor{};
-        bool started{};
-        ~Loaded();
-        explicit Loaded(HMODULE module) noexcept : library(module) {}
-        Loaded(Loaded&& other) noexcept;
-    };
-
-    std::wstring game_path_;
-    std::wstring profile_path_;
-    std::vector<Loaded> plugins_;
-
+    struct State;
+    std::unique_ptr<State> state_;
 public:
-    NativePlugins(const std::filesystem::path& game, const std::filesystem::path& profile);
-    void prepare(const Config& config, const FeatureSnapshot& features, Log& log);
+    NativePlugins(const std::filesystem::path& game, const std::filesystem::path& profile,
+                  const std::filesystem::path& builtins, const std::filesystem::path& log,
+                  std::uintptr_t restart_mapping, std::uintptr_t artifact_mapping);
+    ~NativePlugins();
+    void queue(void* image, HookRequest hook);
+    void prepare(const Config& config, FeatureSnapshot& features, Log& log, bool fixture);
     void start(Log& log);
-    bool started_provider(std::string_view id, std::string_view capability) const noexcept;
+    void retain() noexcept;
+    std::uint32_t status(std::string_view feature, std::uint32_t published) const noexcept;
+    FARPROC find_export(std::string_view plugin, const char* name) const noexcept;
 };
 }

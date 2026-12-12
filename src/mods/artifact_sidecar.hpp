@@ -64,6 +64,8 @@ std::optional<ArtifactFileRevision> artifact_revision(HANDLE file) noexcept;
 std::optional<ArtifactFileRevision> artifact_revision(const std::filesystem::path& path) noexcept;
 ArtifactSidecarResult process_artifact_sidecar(const ArtifactSidecarJob& job);
 bool bind_artifact_outbox(HANDLE mapping) noexcept;
+// Only after bootstrap hook rollback, before game callbacks can run.
+void unbind_artifact_outbox() noexcept;
 bool artifact_outbox_enabled() noexcept;
 bool enqueue_artifact_sidecar(ArtifactOutbox& outbox, const ArtifactSidecarJob& job) noexcept;
 void drain_artifact_outbox(const ArtifactOutbox& outbox) noexcept;

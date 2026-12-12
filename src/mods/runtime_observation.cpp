@@ -240,6 +240,10 @@ void initialize_mod_observation(const fs::path& game_root) {
         static_cast<void>(observation.release());
 }
 
+void abort_mod_observation() noexcept {
+    delete recorder.exchange(nullptr, std::memory_order_acq_rel);
+}
+
 bool enter_observed_context(std::string_view mode) noexcept {
     LastErrorGuard guard;
     try {

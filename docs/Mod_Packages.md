@@ -62,15 +62,21 @@ A trusted, installed Win32 DLL can opt into the launcher's startup and managed r
 example=true
 ~~~
 
-Use the supplied `Modding.ini` for a neutral host. With `[host]` and `fix_defaults=false`, every bundled feature starts disabled unless its own key under `[fixes]` enables it. Plugins keep their explicit selections. Enable `game_restart=true` to reapply the same plugin profile after Reload Assets. Existing profiles keep their current defaults.
+Use the supplied `Modding.ini` for a host with no fixes enabled by default. Choose individual shipped fixes under `[fixes]` and third-party DLLs under `[plugins]`. Enable `game_restart=true` under `[fixes]` to reapply the same profile after Reload Assets. The standard profiles keep their existing settings.
 
-The supplied `plugins/farther_zoom.dll` is an example of a shipped fix using the same SDK. Enable `farther_zoom=true` under `[plugins]` in `Modding.ini`. The plugin and the legacy bundled switch claim the same capability, so select one provider. Both serve the existing camera API.
+RoNFixes loads shipped DLLs from the `plugins` directory beside the host DLL. The supplied `plugins/farther_zoom.dll` is an independent example using the same plugin interface as an external mod. Enable `farther_zoom=true` under `[fixes]`. The `multiplayer_fixes.dll` plugin combines fixes that share hooks or native state. The `mod_content.dll` plugin provides content observation and additive rules. The individual `[fixes]` switches still control which components activate.
+
+An explicit `[plugins]` setting for a standalone shipped plugin overrides the corresponding `[fixes]` switch. For a group, `true` loads its DLL with the current component selection and `false` disables the entire group. Use `[fixes]` to select the individual shipped features.
 
 Use the [V1 C header](../include/RoNFixes/plugins.h) and export the undecorated `RoNFixesGetPluginV1`. Its identifier must match the configured DLL name. Use lowercase ASCII letters, digits and underscores. Supply the plugin version and the same NetworkMode semantics as a data package. RoNFixes records these declarations at startup.
 
-Keep the DLL entry point and the descriptor function free of game changes. The launcher pauses before the native entry point. RoNFixes first validates its hook plans, checks the plugin declarations and invokes each `prepare` callback. Use this stage to check data, executable identity and hook-site expectations. After its own hooks are installed, RoNFixes invokes `start` before releasing the game. A nonzero result from either stage refuses startup. Each stage can read the executable and profile paths during its call. Startup order within each stage is by plugin ID. Started code stays loaded for the life of the game process.
+Keep the DLL entry point and the descriptor function free of game changes. During `prepare`, check the target build and submit each startup hook through `submit_hook`, supplying the loaded target image, RVA, complete expected bytes and callback. RoNFixes copies the hook description and checks the combined plans for byte mismatches and overlaps. It installs the hooks centrally, then calls `start` while the game entry point is still suspended. Plugin callbacks and storage for the original trampoline must remain valid while the hook is active. The plugin stays loaded through process exit.
 
-Set `required_feature` to an installed RoNFixes feature that the plugin depends on. An optional `exclusive_capability` identifies a service with one owner, for example `extra_nation`. RoNFixes refuses duplicate claims and claims already owned by an active built-in feature. A plugin that modifies native code still checks its own target bytes before applying changes in `start`. The loader finds explicitly enabled DLLs next to the profile. A managed reload uses the same profile.
+Both stages return zero for success. When bootstrap fails, the host rolls back its hooks before calling the optional `abort` callback for plugin cleanup. The process is released only after all selected plugins start successfully.
+
+Use `feature_enabled` during a stage to read the resolved setting for a known fix ID. The [status API](Architecture.md#feature-status-api-v1) reports installed features after bootstrap. A plugin group's NetworkMode declares the impact its components can have. Peer compatibility can be checked offline by comparing snapshots.
+
+Set `required_feature` if the plugin needs an active RoNFixes feature. An optional `exclusive_capability` reserves a service such as `extra_nation` for one provider. RoNFixes rejects competing claims. A shared hook site needs one adapter that owns the site and defines the order of its callbacks. Use `submit_hook` so RoNFixes can include your hook in overlap checks.
 
 ### Prepare a native rules file
 
@@ -103,6 +109,12 @@ Mit `--artifact` lässt sich die Momentaufnahme an den fertig geschriebenen Spie
 
 ## Native Plugins
 
-Eine vertrauenswürdige Win32-DLL kann über `[plugins]` im Profil für den Spielstart und „Assets neu laden“ aktiviert werden. Bei `example=true` lädt RoNFixes die Datei `plugins/example.dll` relativ zur verwendeten INI. Der C-Header definiert die Vorprüfung, den Startaufruf und die optionale Reservierung eines Dienstes wie `extra_nation` für genau einen Anbieter. Die Prüfung aller Plugin-Deklarationen erfolgt vor dem ersten RoNFixes-Hook. Erst nach erfolgreichem Bootstrap gibt der Launcher das Spiel frei. [V1-Header](../include/RoNFixes/plugins.h) · [Ablauf und Profilbeispiel](#start-a-native-plugin)
+Eine vertrauenswürdige Win32-DLL kann über `[plugins]` im Profil für den Spielstart und „Assets neu laden“ aktiviert werden. Bei `example=true` lädt RoNFixes die Datei `plugins/example.dll` relativ zur verwendeten INI. Ein Plugin kann über `exclusive_capability` einen Dienst wie `extra_nation` für einen einzigen Anbieter reservieren. [V1-Header](../include/RoNFixes/plugins.h) · [Ablauf und Profilbeispiel](#start-a-native-plugin)
 
-`Modding.ini` startet die Basis ohne Standardfixes. Unter `[plugins]` lässt sich mit `farther_zoom=true` der mitgelieferte Kamera-Fix über dieselbe Schnittstelle wie ein Drittanbieter-Mod aktivieren. Vorhandene Profile behalten ihre bisherigen Standardwerte.
+Beim Vorbereiten prüft das Plugin seinen Zielbuild und reicht seine Start-Hooks über `submit_hook` ein. Der Host prüft alle Pläne gemeinsam auf Byteabweichungen und Überschneidungen. Dann installiert er die Hooks und ruft `start` auf. Bei einem Fehler nimmt der Host die Hooks vor dem optionalen Aufräumaufruf `abort` zurück. Erst nach erfolgreichem Bootstrap gibt der Launcher das Spiel frei.
+
+`Modding.ini` startet die Basis ohne voraktivierte Fixes. Wähle mitgelieferte Fixes unter `[fixes]` und Drittanbieter-DLLs unter `[plugins]`. Der mitgelieferte Kamera-Fix verwendet dieselbe Plugin-Schnittstelle wie ein Drittanbieter-Mod. Aktiviere ihn mit `farther_zoom=true` unter `[fixes]`. Die ausgelieferten Standardprofile behalten ihre Einstellungen.
+
+Mitgelieferte DLLs liegen im `plugins`-Ordner neben der Host-DLL. `multiplayer_fixes.dll` verbindet Mehrspieler-Fixes, die gemeinsame Hooks oder nativen Zustand verwenden. `mod_content.dll` liefert die Inhaltsbeobachtung und additiven Regeln. Die einzelnen Schalter unter `[fixes]` bestimmen weiterhin, welche Funktionen aktiviert werden.
+
+Ein ausdrücklicher `[plugins]`-Eintrag für ein einzelnes mitgeliefertes Plugin hat Vorrang vor seinem `[fixes]`-Schalter. Bei einer Gruppe lädt `true` die DLL mit den aktuell gewählten Komponenten und `false` schaltet die ganze Gruppe ab. Einzelne mitgelieferte Funktionen wählst du unter `[fixes]`.

@@ -97,14 +97,6 @@ void build_rules(std::span<wchar_t*> arguments) {
     }
 }
 
-SessionSnapshot load_snapshot(std::wstring_view path) {
-    const auto file = rf::host_path(path);
-    if (!fs::is_regular_file(file) || fs::file_size(file) > rf::mods::session_snapshot_max_bytes)
-        throw std::runtime_error("Snapshot is not a regular file or is too large");
-    const auto bytes = rf::read_file(file);
-    if (bytes.empty()) throw std::runtime_error("Empty session snapshot");
-    return rf::mods::parse_snapshot(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
-}
 }
 
 int wmain(int argc, wchar_t** argv) try {
@@ -125,10 +117,10 @@ int wmain(int argc, wchar_t** argv) try {
         return 0;
     }
     if (command == L"compare" && argc >= 4) {
-        const auto local = load_snapshot(argv[2]);
+        const auto local = rf::mods::load_snapshot(rf::host_path(argv[2]));
         bool mismatch = false;
         for (int i = 3; i < argc; ++i) {
-            const auto differences = rf::mods::compare_snapshots(local, load_snapshot(argv[i]));
+            const auto differences = rf::mods::compare_snapshots(local, rf::mods::load_snapshot(rf::host_path(argv[i])));
             if (argc > 4) std::cout << "Peer " << (i - 2) << " (" << rf::utf8(argv[i]) << "):\n";
             for (const auto& reason : differences) std::cout << reason << '\n';
             if (differences.empty()) std::cout << "Declared gameplay inputs match.\n";
@@ -137,11 +129,11 @@ int wmain(int argc, wchar_t** argv) try {
         return mismatch ? 2 : 0;
     }
     if (command == L"fingerprint" && argc == 3) {
-        std::cout << rf::mods::gameplay_fingerprint(load_snapshot(argv[2])) << '\n';
+        std::cout << rf::mods::gameplay_fingerprint(rf::mods::load_snapshot(rf::host_path(argv[2]))) << '\n';
         return 0;
     }
     if (command == L"verify-artifact" && argc == 4) {
-        const auto snapshot = load_snapshot(argv[2]);
+        const auto snapshot = rf::mods::load_snapshot(rf::host_path(argv[2]));
         if (!snapshot.artifact_sha256) throw std::runtime_error("Snapshot has no save or replay hash");
         if (*snapshot.artifact_sha256 == rf::stable_file_sha256(rf::host_path(argv[3]))) {
             std::cout << "Save or replay matches the recorded file.\n";

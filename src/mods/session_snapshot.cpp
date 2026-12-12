@@ -341,6 +341,21 @@ std::string gameplay_fingerprint(const SessionSnapshot& snapshot) {
     return rf::sha256(std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
 }
 
+SessionSnapshot load_snapshot(const std::filesystem::path& path) {
+    Handle file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+        OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+    LARGE_INTEGER size{};
+    if (!file || GetFileType(file.get()) != FILE_TYPE_DISK || !GetFileSizeEx(file.get(), &size) ||
+        size.QuadPart <= 0 || size.QuadPart > static_cast<LONGLONG>(session_snapshot_max_bytes))
+        throw std::runtime_error("Cannot open a bounded session snapshot: " + utf8(path.wstring()));
+    std::string content(static_cast<std::size_t>(size.QuadPart), '\0');
+    DWORD read{};
+    if (!ReadFile(file.get(), content.data(), static_cast<DWORD>(content.size()), &read, nullptr) ||
+        read != content.size())
+        throw std::runtime_error("Cannot read session snapshot: " + utf8(path.wstring()));
+    return parse_snapshot(content);
+}
+
 std::string serialize_snapshot(const SessionSnapshot& snapshot) {
     check_context(snapshot.context);
     if (snapshot.artifact_sha256) check_sha256(*snapshot.artifact_sha256);

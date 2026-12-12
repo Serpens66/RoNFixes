@@ -12,5 +12,4 @@ struct FixModule {
     ModuleCheck (*check)(const BuildIdentity&);
     std::vector<HookRequest> (*hooks)(const BuildIdentity&);
 };
-std::span<const FixModule> registered_modules();
 }

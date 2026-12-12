@@ -1,5 +1,6 @@
 #include "fixes/graphics_device_diagnostics/module.hpp"
 #include "core/platform.hpp"
+#include "fixes/plugin_support.hpp"
 #include <d3d11.h>
 #include <dxgi.h>
 #include <wrl/client.h>
@@ -28,7 +29,9 @@ DeviceRecord primary_device;
 IDXGISwapChain* last_unavailable_chain{};
 std::atomic<std::uint32_t> binding_status{RF_FEATURE_NOT_READY};
 // Native GraphSys loading and teardown are serialized on the game thread.
-HookManager* graphics_hooks{};
+void* hook_host_context{};
+decltype(RoNFixesPluginHostV1::install_late_hook_group) install_hooks{};
+decltype(RoNFixesPluginHostV1::remove_late_hook_group) remove_hooks{};
 HMODULE hooked_graphics{};
 
 DeviceRecord identify(ID3D11Device* device) noexcept {
@@ -195,7 +198,7 @@ void route_call(safetyhook::Context& context) noexcept {
 }
 void bind_graphics(safetyhook::Context& context) noexcept {
     const auto graphics = reinterpret_cast<HMODULE>(context.eax);
-    if (!graphics || graphics_hooks) return;
+    if (!graphics || hooked_graphics || !install_hooks) return;
     try {
         const auto path = std::filesystem::path(module_path(graphics));
         const auto identity = inspect_binary(path);
@@ -207,10 +210,17 @@ void bind_graphics(safetyhook::Context& context) noexcept {
             return;
         }
 
-        auto manager = std::make_unique<HookManager>(graphics, identity.image_size, "d3dgl.dll");
-        manager->install("graphics_device_diagnostics", requests());
+        const auto hooks = requests();
+        std::vector<RoNFixesHookV1> views;
+        views.reserve(hooks.size());
+        for (const auto& request : hooks)
+            views.push_back(plugin_support::hook(graphics, "graphics_device_diagnostics", request));
+        if (install_hooks(hook_host_context, views.data(), static_cast<std::uint32_t>(views.size()))) {
+            runtime_event("graphics_device_diagnostics: renderer hook installation failed");
+            binding_status.store(RF_FEATURE_UNAVAILABLE, std::memory_order_release);
+            return;
+        }
         hooked_graphics = graphics;
-        graphics_hooks = manager.release();
         binding_status.store(RF_FEATURE_ACTIVE, std::memory_order_release);
         runtime_event("graphics_device_diagnostics: active");
     } catch (const std::exception& error) {
@@ -224,15 +234,17 @@ void bind_graphics(safetyhook::Context& context) noexcept {
 }
 
 void before_graphics_unload(safetyhook::Context& context) noexcept {
-    if (!graphics_hooks || reinterpret_cast<HMODULE>(context.eax) != hooked_graphics) return;
-    auto* manager = graphics_hooks;
-    graphics_hooks = nullptr;
+    if (!hooked_graphics || reinterpret_cast<HMODULE>(context.eax) != hooked_graphics) return;
+    const auto graphics = hooked_graphics;
     hooked_graphics = nullptr;
     binding_status.store(RF_FEATURE_NOT_READY, std::memory_order_release);
     try {
         // GraphSys has finished its native renderer shutdown before reaching FreeLibrary.
-        manager->remove("graphics_device_diagnostics");
-        delete manager;
+        if (remove_hooks(hook_host_context, graphics)) {
+            runtime_event("graphics_device_diagnostics: renderer hook removal failed before native unload");
+            binding_status.store(RF_FEATURE_UNAVAILABLE, std::memory_order_release);
+            return;
+        }
         std::scoped_lock lock(device_mutex);
         primary_device = {};
         last_unavailable_chain = nullptr;
@@ -286,5 +298,12 @@ std::vector<HookRequest> loader_requests(std::uintptr_t executable) {
 
 std::uint32_t status() noexcept {
     return binding_status.load(std::memory_order_acquire);
+}
+
+void set_hook_host(void* context, decltype(RoNFixesPluginHostV1::install_late_hook_group) install,
+                   decltype(RoNFixesPluginHostV1::remove_late_hook_group) remove) noexcept {
+    hook_host_context = context;
+    install_hooks = install;
+    remove_hooks = remove;
 }
 }

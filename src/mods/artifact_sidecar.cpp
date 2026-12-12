@@ -323,6 +323,11 @@ bool artifact_outbox_enabled() noexcept {
     return live_outbox.load(std::memory_order_acquire) != nullptr;
 }
 
+void unbind_artifact_outbox() noexcept {
+    if (auto* outbox = live_outbox.exchange(nullptr, std::memory_order_acq_rel))
+        UnmapViewOfFile(outbox);
+}
+
 bool enqueue_artifact_sidecar(ArtifactOutbox& outbox, const ArtifactSidecarJob& job) noexcept {
     const bool write = writing(job.kind);
     if (!write && !reading(job.kind)) return false;

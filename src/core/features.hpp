@@ -43,6 +43,7 @@ inline constexpr Feature features[]{
     {"multiplayer_diagnostics", false, FeatureTarget::proxy},
     {"multiplayer_endpoint_identity", false, FeatureTarget::proxy},
     {"multiplayer_event_batch", false, FeatureTarget::proxy, {"multiplayer_callback_lifetime"}},
+    {"multiplayer_fingerprint", false, FeatureTarget::proxy},
     {"multiplayer_handle_uniqueness", false, FeatureTarget::sdk},
     {"multiplayer_host_roles", false, FeatureTarget::net},
     {"multiplayer_invitation_intent", false, FeatureTarget::proxy},
@@ -108,6 +109,17 @@ inline constexpr bool valid_feature_id(std::string_view id) noexcept {
         });
 }
 
+inline constexpr std::string_view fix_plugin(std::string_view id) noexcept {
+    if (id.starts_with("multiplayer_")) return "multiplayer_fixes";
+    if (id == "mod_observation" || id == "additive_mods") return "mod_content";
+    return id;
+}
+
+inline constexpr bool is_fix_plugin(std::string_view id) noexcept {
+    return id == "multiplayer_fixes" || id == "mod_content" ||
+        (feature_index(id) != feature_count && fix_plugin(id) == id);
+}
+
 static_assert([] {
     for (std::size_t i = 0; i < feature_count; ++i) {
         const auto& feature = features[i];
@@ -140,10 +152,6 @@ public:
         if (index == feature_count || states_[index] == RF_FEATURE_OFF)
             throw std::logic_error("Unexpected active feature: " + std::string(id));
         states_[index] = RF_FEATURE_ACTIVE;
-    }
-
-    void mark_camera_provider() noexcept {
-        states_[feature_index("farther_zoom")] = RF_FEATURE_ACTIVE;
     }
 
     void apply_bundles() {

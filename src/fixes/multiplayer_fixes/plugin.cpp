@@ -1,8 +1,10 @@
-#include "fixes/bundle.hpp"
+#include "fixes/plugin_support.hpp"
+#include "core/features.hpp"
 #include "core/module.hpp"
 #include "core/platform.hpp"
 #include <algorithm>
-#include <cstring>
+#include <array>
+#include <memory>
 #include <utility>
 #include "fixes/multiplayer_text_codec/create_entry.hpp"
 #include "fixes/multiplayer_handle_uniqueness/module.hpp"
@@ -33,8 +35,8 @@
 #include "fixes/multiplayer_log_capacity/module.hpp"
 #include "fixes/multiplayer_join_failure/module.hpp"
 #include "fixes/multiplayer_mod_description/routing.hpp"
-#include "fixes/game_restart/module.hpp"
-#include "fixes/graphics_device_diagnostics/module.hpp"
+#include "fixes/multiplayer_lobby_initialization/module.hpp"
+#include "fixes/multiplayer_pump_counter/module.hpp"
 #include "fixes/multiplayer_capacity/module.hpp"
 #include "fixes/multiplayer_ready_slot_guard/module.hpp"
 #include "fixes/multiplayer_connection_deadline/module.hpp"
@@ -64,8 +66,40 @@ namespace rf::multiplayer_saved_transition { std::vector<HookRequest> hooks_at(s
 namespace rf::multiplayer_session_failure { std::vector<HookRequest> hooks_at(std::uintptr_t); }
 namespace rf::multiplayer_context_retention { std::vector<HookRequest> hooks_at(std::uintptr_t); }
 
-namespace rf::bundled_fixes {
+namespace rf::multiplayer_diagnostics {
+ModuleCheck check(const BuildIdentity&);
+std::vector<HookRequest> hooks(const BuildIdentity&);
+}
+namespace rf::multiplayer_apply {
+ModuleCheck check(const BuildIdentity&);
+std::vector<HookRequest> hooks(const BuildIdentity&);
+}
+namespace rf::multiplayer_mod_acquisition {
+ModuleCheck check(const BuildIdentity&);
+std::vector<HookRequest> hooks(const BuildIdentity&);
+}
+namespace rf::multiplayer_mod_description {
+ModuleCheck check(const BuildIdentity&);
+std::vector<HookRequest> hooks(const BuildIdentity&);
+}
+
+namespace rf::multiplayer_fixes {
 namespace {
+constexpr std::array game_modules{
+    FixModule{"multiplayer_diagnostics", "Host lobby creation diagnostics",
+              multiplayer_diagnostics::check, multiplayer_diagnostics::hooks},
+    FixModule{"multiplayer_pump_counter", "Restore network pump recursion depth after exceptions",
+              multiplayer_pump_counter::check, multiplayer_pump_counter::hooks},
+    FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
+              multiplayer_apply::check, multiplayer_apply::hooks},
+    FixModule{"multiplayer_mod_acquisition", "Reject unavailable multiplayer Workshop game mods",
+              multiplayer_mod_acquisition::check, multiplayer_mod_acquisition::hooks},
+    FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
+              multiplayer_mod_description::check, multiplayer_mod_description::hooks},
+    FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",
+              multiplayer_lobby_initialization::check, multiplayer_lobby_initialization::hooks},
+};
+
 void append_hooks(std::vector<rf::HookRequest>& batch, std::string_view owner,
                   std::vector<rf::HookRequest> requests, rf::FeatureSnapshot& snapshot) {
     if (requests.empty()) return;
@@ -78,45 +112,32 @@ void append_hooks(std::vector<rf::HookRequest>& batch, std::string_view owner,
 struct LifecycleBinding {
     std::unique_ptr<rf::multiplayer_creation_attempt::ThreadBoundObserver> observer;
     ~LifecycleBinding() { if(observer) rf::multiplayer_creation_attempt::set_observer(nullptr); }
-    void retain() noexcept { (void)observer.release(); }
 };
-}
 
-struct Bundle::State {
-    struct Plan { std::string id; std::vector<HookRequest> requests; };
-
+// Several multiplayer options share the same callbacks and native state. Keep
+// their composition inside one plugin, then submit only the final hook plans.
+struct Prepared {
+    Config config;
+    FeatureSnapshot snapshot;
     multiplayer_lobby_admission::Binding admission;
-    game_restart::Binding restart;
     LifecycleBinding lifecycle;
     multiplayer_rejoin_guard::Binding rejoin;
     multiplayer_update_completion::Binding updates;
-    std::unique_ptr<HookManager> manager;
-    std::unique_ptr<HookManager> proxy_manager;
-    std::unique_ptr<HookManager> net_manager;
-    std::unique_ptr<HookManager> sdk_manager;
-    std::vector<Plan> plans;
-    std::vector<HookRequest> proxy_requests;
-    std::vector<HookRequest> net_requests;
-    std::vector<HookRequest> sdk_requests;
+
+    explicit Prepared(Config profile) : config(std::move(profile)), snapshot(config) {}
+    Status prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIdentity& identity, Log& log);
+    void log_active(Log& log) const;
 };
 
-Bundle::Bundle() : state_(std::make_unique<State>()) {}
-Bundle::~Bundle() = default;
-
-Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMODULE host,
-                       std::wstring_view image_name, std::uint32_t restart_mapping,
-                       FeatureSnapshot& snapshot, Log& log) {
-    auto& [admission, restart, lifecycle, rejoin, updates, manager, proxy_manager, net_manager, sdk_manager,
-           plans, proxy_requests, net_requests, sdk_requests] = *state_;
-    manager = std::make_unique<HookManager>(host, identity.image_size, utf8(image_name));
-    auto add_plan = [&](std::string_view owner, std::vector<rf::HookRequest> requests,
-                        std::string_view plan_id = {}) {
-        if (requests.empty()) return;
-        State::Plan plan{std::string(plan_id.empty() ? owner : plan_id), {}};
-        append_hooks(plan.requests, owner, std::move(requests), snapshot);
-        plans.push_back(std::move(plan));
+Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIdentity& identity, Log& log) {
+    HMODULE host = GetModuleHandleW(nullptr);
+    const auto image_name = std::filesystem::path(plugin_host.game_exe).filename();
+    std::vector<HookRequest> game_requests, proxy_requests, net_requests, sdk_requests;
+    HMODULE proxy{}, net{}, sdk_target{};
+    auto add_game_plan = [&](std::string_view owner, std::vector<HookRequest> requests) {
+        append_hooks(game_requests, owner, std::move(requests), snapshot);
     };
-    for(const auto& module:rf::registered_modules()) {
+    for(const auto& module:game_modules) {
         if(!config.enabled(module.id)) { log.write(std::string(module.id)+": explicitly disabled"); continue; }
         auto check=module.check(identity);
         if(check.status!=rf::Status::ok) {
@@ -124,47 +145,40 @@ Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMOD
             return check.status;
         }
         try {
-            add_plan(module.id, module.hooks(identity));
+            add_game_plan(module.id, module.hooks(identity));
         } catch (const std::exception& ex) {
             log.write("Hook preflight rejected " + std::string(module.id) + " in "
-                + rf::utf8(image_name) + ": " + ex.what());
+                + rf::utf8(image_name.wstring()) + ": " + ex.what());
             return rf::Status::hook_error;
-        }
-    }
-    if (restart_mapping) {
-        auto mapping = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(restart_mapping));
-        if (config.enabled("game_restart")) {
-            add_plan("game_restart", restart.prepare(reinterpret_cast<std::uintptr_t>(host), mapping));
-        } else {
-            rf::Handle unused_channel(mapping);
         }
     }
     if(config.enabled("multiplayer_create_error")) {
         safetyhook::MidHookFn observer=nullptr;
-        // Both modules own the same instruction: retain the diagnostic callback in one hook.
-        for(auto& plan:plans) if(plan.id=="multiplayer_diagnostics") {
-            auto it=std::find_if(plan.requests.begin(),plan.requests.end(),[](const auto& item){return item.name=="mp_ui_modal_done";});
-            if(it==plan.requests.end() || it->rva!=0x55f031 || it->kind!=rf::HookKind::mid_hook)
+        // Both features use the same instruction. Preserve diagnostics in
+        // the composed callback and submit the site once.
+        if (snapshot.status("multiplayer_diagnostics") == RF_FEATURE_ACTIVE) {
+            const auto it = std::ranges::find(game_requests, "mp_ui_modal_done", &HookRequest::name);
+            if (it == game_requests.end() || it->feature_id != "multiplayer_diagnostics" ||
+                it->rva != 0x55f031 || it->kind != HookKind::mid_hook)
                 throw std::runtime_error("Unexpected create-result diagnostic contract");
             observer=reinterpret_cast<safetyhook::MidHookFn>(it->destination);
-            plan.requests.erase(it);
+            game_requests.erase(it);
         }
         auto requests = rf::multiplayer_create_error::hooks_at(reinterpret_cast<std::uintptr_t>(host), observer);
         if (observer)
             for (auto& hook : requests) hook.feature_id = "multiplayer_create_error, multiplayer_diagnostics";
-        add_plan("multiplayer_create_error", std::move(requests));
+        add_game_plan("multiplayer_create_error", std::move(requests));
     }
     if(config.enabled("multiplayer_ready_slot_guard") && !config.enabled("multiplayer_connection_deadline")) {
-        add_plan("multiplayer_ready_slot_guard", rf::multiplayer_ready_slot_guard::hooks(reinterpret_cast<std::uintptr_t>(host)));
+        add_game_plan("multiplayer_ready_slot_guard", rf::multiplayer_ready_slot_guard::hooks(reinterpret_cast<std::uintptr_t>(host)));
     }
     if (rf::selects_target(config, rf::FeatureTarget::proxy)) {
-        auto proxy=GetModuleHandleW(L"CrossplayProxy.dll");
+        proxy=GetModuleHandleW(L"CrossplayProxy.dll");
         if(!proxy) { log.write("Proxy hooks refused: DLL not loaded"); return rf::Status::unsupported_build; }
         auto proxy_path=rf::module_path(proxy);
         auto proxy_identity=rf::inspect_binary(proxy_path);
         log.write("Proxy="+rf::utf8(proxy_path)+" SHA256="+proxy_identity.sha256+" GUID="+proxy_identity.guid+" age="+std::to_string(proxy_identity.age));
         if(!rf::multiplayer_diagnostics::is_proxy(proxy_identity)) return rf::Status::unsupported_build;
-        proxy_manager=std::make_unique<rf::HookManager>(proxy,proxy_identity.image_size,"CrossplayProxy.dll");
         if(config.enabled("multiplayer_start_attempt")) {
             HMODULE pinned_proxy{};
             if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -173,9 +187,9 @@ Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMOD
             start::prepare(reinterpret_cast<std::uintptr_t>(host),reinterpret_cast<std::uintptr_t>(proxy));
             if(config.enabled("multiplayer_connection_deadline")) {
                 rf::multiplayer_connection_deadline::connect_session_tracking();
-                add_plan("multiplayer_connection_deadline", rf::multiplayer_connection_deadline::hooks(reinterpret_cast<std::uintptr_t>(host)));
+                add_game_plan("multiplayer_connection_deadline", rf::multiplayer_connection_deadline::hooks(reinterpret_cast<std::uintptr_t>(host)));
             }
-            add_plan("multiplayer_start_attempt", start::game_hooks());
+            add_game_plan("multiplayer_start_attempt", start::game_hooks());
             auto callbacks=start::proxy_hooks();
             append_hooks(proxy_requests, "multiplayer_start_attempt", std::move(callbacks), snapshot);
         }
@@ -395,7 +409,7 @@ Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMOD
     if(config.enabled("multiplayer_lobby_admission"))
         rf::multiplayer_lobby_admission::compose_join_return_hooks(proxy_requests);
     if (rf::selects_target(config, rf::FeatureTarget::net)) {
-        auto net=GetModuleHandleW(L"CrossplayNetLib.dll");
+        net=GetModuleHandleW(L"CrossplayNetLib.dll");
         if(!net) { log.write("NetLib hooks refused: NetLib not loaded"); return rf::Status::unsupported_build; }
         auto net_path=rf::module_path(net);
         auto net_identity=rf::inspect_binary(net_path);
@@ -412,7 +426,6 @@ Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMOD
         HMODULE pinned_net{};
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
             reinterpret_cast<LPCWSTR>(net),&pinned_net)) return rf::Status::internal_error;
-        net_manager=std::make_unique<rf::HookManager>(net,net_identity.image_size,"CrossplayNetLib.dll");
         if(config.enabled("multiplayer_capacity"))
             append_hooks(net_requests, "multiplayer_capacity",
                          rf::multiplayer_capacity::hooks_at(reinterpret_cast<std::uintptr_t>(net)), snapshot);
@@ -443,10 +456,9 @@ Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMOD
         if(config.enabled("multiplayer_host_roles")) {
             auto requests=rf::multiplayer_host_roles::net_hooks_at(reinterpret_cast<std::uintptr_t>(net));
             append_hooks(net_requests, "multiplayer_host_roles", std::move(requests), snapshot);
-            add_plan("multiplayer_host_roles", rf::multiplayer_host_roles::rise_hooks_at(reinterpret_cast<std::uintptr_t>(host),reinterpret_cast<std::uintptr_t>(net)));
-            add_plan("multiplayer_host_roles",
-                     rf::multiplayer_host_roles::staging_join_hooks_at(reinterpret_cast<std::uintptr_t>(host)),
-                     "multiplayer_staging_join_owner");
+            add_game_plan("multiplayer_host_roles", rf::multiplayer_host_roles::rise_hooks_at(reinterpret_cast<std::uintptr_t>(host),reinterpret_cast<std::uintptr_t>(net)));
+            add_game_plan("multiplayer_host_roles",
+                     rf::multiplayer_host_roles::staging_join_hooks_at(reinterpret_cast<std::uintptr_t>(host)));
         }
         if(config.enabled("multiplayer_join_lifetime")) {
             auto requests=rf::multiplayer_join_lifetime::hooks_at(reinterpret_cast<std::uintptr_t>(net));
@@ -462,110 +474,124 @@ Status Bundle::prepare(const Config& config, const BuildIdentity& identity, HMOD
         HMODULE pinned_sdk{};
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
             reinterpret_cast<LPCWSTR>(sdk),&pinned_sdk)) return rf::Status::internal_error;
-        sdk_manager=std::make_unique<rf::HookManager>(sdk,sdk_identity.image_size,"PlayFabMultiplayerWin.dll");
+        sdk_target=sdk;
         append_hooks(sdk_requests, "multiplayer_handle_uniqueness",
                      rf::multiplayer_handle_uniqueness::producer_hooks_at(reinterpret_cast<std::uintptr_t>(sdk)), snapshot);
         auto guard=rf::multiplayer_handle_uniqueness::hooks_at(reinterpret_cast<std::uintptr_t>(sdk));
         append_hooks(sdk_requests, "multiplayer_handle_uniqueness", std::move(guard), snapshot);
     }
-    if (config.enabled("graphics_device_diagnostics")) {
-        add_plan("graphics_device_diagnostics",
-            rf::graphics_device_diagnostics::loader_requests(reinterpret_cast<std::uintptr_t>(host)),
-            "graphics_device_diagnostics_loader");
-    }
-    // Reject conflicts across all selected modules before the first byte is changed.
-    std::vector<rf::HookRequest> all;
-    for(const auto& plan:plans) all.insert(all.end(),plan.requests.begin(),plan.requests.end());
-    try {
-        manager->validate(all);
-        if(proxy_manager) proxy_manager->validate(proxy_requests);
-        if(net_manager) net_manager->validate(net_requests);
-        if(sdk_manager) sdk_manager->validate(sdk_requests);
-    } catch (const std::exception& ex) {
-        log.write(std::string("Hook preflight rejected: ") + ex.what());
+    if (plugin_support::submit(plugin_host, host, "multiplayer_fixes", game_requests) ||
+        (proxy && plugin_support::submit(plugin_host, proxy, "multiplayer_fixes", proxy_requests)) ||
+        (net && plugin_support::submit(plugin_host, net, "multiplayer_fixes", net_requests)) ||
+        (sdk_target && plugin_support::submit(plugin_host, sdk_target, "multiplayer_fixes", sdk_requests)))
         return Status::hook_error;
+    snapshot.apply_bundles();
+    return Status::ok;
+}
+
+void Prepared::log_active(Log& log) const {
+    for (const auto& module : game_modules)
+        if (snapshot.status(module.id) == RF_FEATURE_ACTIVE) log.write(std::string(module.id) + ": active");
+    for (const auto id : {"multiplayer_create_error", "multiplayer_ready_slot_guard", "multiplayer_connection_deadline"})
+        if (snapshot.status(id) == RF_FEATURE_ACTIVE) log.write(std::string(id) + ": active");
+    if(config.enabled("multiplayer_lobby_admission")) log.write("multiplayer_lobby_admission: active; failed game-Join cache admission reports failure and rolls back its own lobby");
+    if(config.enabled("multiplayer_lifecycle")) log.write("multiplayer_lifecycle: active; owner thread binds on first creation callback");
+    if(config.enabled("multiplayer_start_attempt")) log.write("multiplayer_start_attempt: active; owner thread binds on first start/cancel callback");
+    if(config.enabled("multiplayer_callback_lifetime")) log.write("multiplayer_callback_lifetime: active; detached Context cleanup on callback exceptions");
+    if(config.enabled("multiplayer_rejected_update")) log.write("multiplayer_rejected_update: active; detached context released on immediate update rejection");
+    if(config.enabled("multiplayer_rejected_create")) log.write("multiplayer_rejected_create: active; detached context released on immediate create rejection");
+    if(config.enabled("multiplayer_rejected_leave")) log.write("multiplayer_rejected_leave: active; detached context released on immediate leave rejection");
+    if(config.enabled("multiplayer_rejected_join")) log.write("multiplayer_rejected_join: active; detached context released on immediate join rejection");
+    if(config.enabled("multiplayer_rejected_lock")) log.write("multiplayer_rejected_lock: active; detached context released on immediate lock rejection");
+    if(config.enabled("multiplayer_rejected_kick")) log.write("multiplayer_rejected_kick: active; detached context released on immediate kick rejection");
+    if(config.enabled("multiplayer_rejected_clear_self")) log.write("multiplayer_rejected_clear_self: active; detached context released on immediate ClearSelf rejection");
+    if(config.enabled("multiplayer_rejected_find")) log.write("multiplayer_rejected_find: active; detached context released on immediate Find rejection");
+    if(config.enabled("multiplayer_text_transport")) log.write("multiplayer_text_transport: active; marked game transport with legacy/chat passthrough, tracked receive caches and Create/Update recovery");
+    if(config.enabled("multiplayer_receiver_cache_move")) log.write("multiplayer_receiver_cache_move: active; received maps transferred without redundant allocation; receiver array cleanup included");
+    if(config.enabled("multiplayer_receiver_array")) log.write("multiplayer_receiver_array: active; owned receiver arrays released on decoder/consumer exceptions");
+    if(config.enabled("multiplayer_create_pre_submit")) log.write("multiplayer_create_pre_submit: active; report local game-Create failures before callback registration exactly once");
+    if(config.enabled("multiplayer_name_slot")) log.write("multiplayer_name_slot: active; reserve empty name before public serialization");
+    if(config.enabled("multiplayer_invitation_intent")) log.write("multiplayer_invitation_intent: active; defer missing-member intent, discard on successful game clear; no HTTP retry");
+    if(config.enabled("multiplayer_search_recovery")) log.write("multiplayer_search_recovery: active; transactional search lists, typed failure routing and bundled failure exit");
+    if(config.enabled("multiplayer_search_failure")) log.write("multiplayer_search_failure: active; failed searches do not report success");
+    if(config.enabled("multiplayer_reserved_sentinel")) log.write("multiplayer_reserved_sentinel: active; reserved EOP values preserved; packed end marker unchanged");
+    if(config.enabled("multiplayer_event_batch")) log.write("multiplayer_event_batch: active; stable event snapshot and one completion attempt; session recovery not implied");
+    if(config.enabled("multiplayer_update_completion")) log.write("multiplayer_update_completion: active; requires observed fresh Qloc construction; publication deadline 15000ms");
+    if(config.enabled("multiplayer_diagnostics")) log.write("multiplayer_diagnostics_proxy: active");
+    if(config.enabled("multiplayer_member_batch")) log.write("multiplayer_member_batch: active");
+    if(config.enabled("multiplayer_lock_order")) log.write("multiplayer_lock_order: active; cached equality cannot bypass queued lock changes");
+    if(config.enabled("multiplayer_endpoint_identity")) log.write("multiplayer_endpoint_identity: active; obsolete destruction preserves replacement endpoint");
+    if(config.enabled("multiplayer_member_removed")) log.write("multiplayer_member_removed: active");
+    if(config.enabled("multiplayer_owner_guard")) log.write("multiplayer_owner_guard: active");
+    if(config.enabled("multiplayer_mod_description")) log.write("multiplayer_mod_description: private routing active");
+    if(config.enabled("multiplayer_saved_transition")) log.write("multiplayer_saved_transition: active");
+    if(config.enabled("multiplayer_rejoin_guard")) log.write("multiplayer_rejoin_guard: active; retry/result/flush bound to connection lifetime");
+    if(config.enabled("multiplayer_join_failure")) log.write("multiplayer_join_failure: active");
+    if(config.enabled("multiplayer_session_failure")) log.write("multiplayer_session_failure: active");
+    if(config.enabled("multiplayer_context_retention")) log.write("multiplayer_context_retention: active; timed-out context addresses reserved until process exit");
+    if(config.enabled("multiplayer_tick_wrap")) log.write("multiplayer_tick_wrap: active; wrap-safe pulse and timeout comparisons");
+    if(config.enabled("multiplayer_host_roles")) {
+        log.write("multiplayer_host_roles: active; owner publication and native player/system roles reconciled");
+        log.write("multiplayer_staging_join_owner: active; staging guest with local owner follows native failed join");
     }
-    return Status::ok;
+    if(config.enabled("multiplayer_join_lifetime")) log.write("multiplayer_join_lifetime: active; unpublished player released on name/ID copy exception");
+    if(config.enabled("multiplayer_capacity")) log.write("multiplayer_capacity: active; bounds player admission before allocation; session recovery not implied");
+    if(config.enabled("multiplayer_departure_identity")) log.write("multiplayer_departure_identity: active; received self-departure resolves current sender; local timeout/drop paths unchanged");
+    if(config.enabled("multiplayer_cache_session_reset")) log.write("multiplayer_cache_session_reset: active; successful disconnect discards old player lists; NOT_INITED bypasses preserved");
+    if(config.enabled("multiplayer_cache_replay")) log.write("multiplayer_cache_replay: active; cache completion belongs to its original invocation; stale-session clearing and receiver reconciliation remain separate");
+    if(config.enabled("multiplayer_timeout_identity")) log.write("multiplayer_timeout_identity: active; timeout candidates retain identity across roster changes; pulse eligibility and release policy unchanged");
+    if (config.enabled("multiplayer_log_capacity"))
+        log.write("multiplayer_log_capacity: active; native log text bounded to 511 characters plus terminator");
+    if (config.enabled("multiplayer_handle_uniqueness")) log.write("multiplayer_handle_uniqueness: active");
 }
 
-Status Bundle::start(const Config& config, Log& log) {
-    auto& [admission, restart, lifecycle, rejoin, updates, manager, proxy_manager, net_manager, sdk_manager,
-           plans, proxy_requests, net_requests, sdk_requests] = *state_;
+// Native callbacks and their bindings live until the process exits. During a
+// failed launch, the host calls abort only after rolling back their hooks.
+Prepared* prepared{};
+
+std::uint32_t __stdcall prepare(const RoNFixesPluginHostV1* host) noexcept {
+    return plugin_support::prepare(host, [](const RoNFixesPluginHostV1& services) -> std::uint32_t {
+        const auto identity = inspect_binary(services.game_exe);
+        if (!is_ee2024(identity)) return static_cast<std::uint32_t>(Status::unsupported_build);
+        if (prepared || !services.feature_enabled) return static_cast<std::uint32_t>(Status::invalid_request);
+        Config config;
+        for (auto& [id, enabled] : config.fixes)
+            enabled = services.feature_enabled(services.context, id.c_str()) != 0;
+        auto state = std::make_unique<Prepared>(std::move(config));
+        Log log(services.log_path);
+        const auto status = state->prepare(services, identity, log);
+        if (status == Status::ok) prepared = state.release();
+        return static_cast<std::uint32_t>(status);
+    });
+}
+
+std::uint32_t __stdcall start(const RoNFixesPluginHostV1* host) noexcept {
+    if (!prepared || !host || host->size != sizeof(RoNFixesPluginHostV1) || !host->log_path)
+        return static_cast<std::uint32_t>(Status::invalid_request);
     try {
-        for(const auto& plan:plans) { manager->install(plan.id,plan.requests); log.write(plan.id+": active"); }
-        if(proxy_manager) {
-            proxy_manager->install("multiplayer_proxy",proxy_requests);
-            if(config.enabled("multiplayer_lobby_admission")) log.write("multiplayer_lobby_admission: active; failed game-Join cache admission reports failure and rolls back its own lobby");
-            if(config.enabled("multiplayer_lifecycle")) log.write("multiplayer_lifecycle: active; owner thread binds on first creation callback");
-            if(config.enabled("multiplayer_start_attempt")) log.write("multiplayer_start_attempt: active; owner thread binds on first start/cancel callback");
-            if(config.enabled("multiplayer_callback_lifetime")) log.write("multiplayer_callback_lifetime: active; detached Context cleanup on callback exceptions");
-            if(config.enabled("multiplayer_rejected_update")) log.write("multiplayer_rejected_update: active; detached context released on immediate update rejection");
-            if(config.enabled("multiplayer_rejected_create")) log.write("multiplayer_rejected_create: active; detached context released on immediate create rejection");
-            if(config.enabled("multiplayer_rejected_leave")) log.write("multiplayer_rejected_leave: active; detached context released on immediate leave rejection");
-            if(config.enabled("multiplayer_rejected_join")) log.write("multiplayer_rejected_join: active; detached context released on immediate join rejection");
-            if(config.enabled("multiplayer_rejected_lock")) log.write("multiplayer_rejected_lock: active; detached context released on immediate lock rejection");
-            if(config.enabled("multiplayer_rejected_kick")) log.write("multiplayer_rejected_kick: active; detached context released on immediate kick rejection");
-            if(config.enabled("multiplayer_rejected_clear_self")) log.write("multiplayer_rejected_clear_self: active; detached context released on immediate ClearSelf rejection");
-            if(config.enabled("multiplayer_rejected_find")) log.write("multiplayer_rejected_find: active; detached context released on immediate Find rejection");
-            if(config.enabled("multiplayer_text_transport")) log.write("multiplayer_text_transport: active; marked game transport with legacy/chat passthrough, tracked receive caches and Create/Update recovery");
-            if(config.enabled("multiplayer_receiver_cache_move")) log.write("multiplayer_receiver_cache_move: active; received maps transferred without redundant allocation; receiver array cleanup included");
-            if(config.enabled("multiplayer_receiver_array")) log.write("multiplayer_receiver_array: active; owned receiver arrays released on decoder/consumer exceptions");
-            if(config.enabled("multiplayer_create_pre_submit")) log.write("multiplayer_create_pre_submit: active; report local game-Create failures before callback registration exactly once");
-            if(config.enabled("multiplayer_name_slot")) log.write("multiplayer_name_slot: active; reserve empty name before public serialization");
-            if(config.enabled("multiplayer_invitation_intent")) log.write("multiplayer_invitation_intent: active; defer missing-member intent, discard on successful game clear; no HTTP retry");
-            if(config.enabled("multiplayer_search_recovery")) log.write("multiplayer_search_recovery: active; transactional search lists, typed failure routing and bundled failure exit");
-            if(config.enabled("multiplayer_search_failure")) log.write("multiplayer_search_failure: active; failed searches do not report success");
-            if(config.enabled("multiplayer_reserved_sentinel")) log.write("multiplayer_reserved_sentinel: active; reserved EOP values preserved; packed end marker unchanged");
-            if(config.enabled("multiplayer_event_batch")) log.write("multiplayer_event_batch: active; stable event snapshot and one completion attempt; session recovery not implied");
-            if(config.enabled("multiplayer_update_completion")) log.write("multiplayer_update_completion: active; requires observed fresh Qloc construction; publication deadline 15000ms");
-            if(config.enabled("multiplayer_diagnostics")) log.write("multiplayer_diagnostics_proxy: active");
-            if(config.enabled("multiplayer_member_batch")) log.write("multiplayer_member_batch: active");
-            if(config.enabled("multiplayer_lock_order")) log.write("multiplayer_lock_order: active; cached equality cannot bypass queued lock changes");
-            if(config.enabled("multiplayer_endpoint_identity")) log.write("multiplayer_endpoint_identity: active; obsolete destruction preserves replacement endpoint");
-            if(config.enabled("multiplayer_member_removed")) log.write("multiplayer_member_removed: active");
-            if(config.enabled("multiplayer_owner_guard")) log.write("multiplayer_owner_guard: active");
-            if(config.enabled("multiplayer_mod_description")) log.write("multiplayer_mod_description: private routing active");
-            if(config.enabled("multiplayer_saved_transition")) log.write("multiplayer_saved_transition: active");
-            if(config.enabled("multiplayer_rejoin_guard")) log.write("multiplayer_rejoin_guard: active; retry/result/flush bound to connection lifetime");
-            if(config.enabled("multiplayer_join_failure")) log.write("multiplayer_join_failure: active");
-            if(config.enabled("multiplayer_session_failure")) log.write("multiplayer_session_failure: active");
-            if(config.enabled("multiplayer_context_retention")) log.write("multiplayer_context_retention: active; timed-out context addresses reserved until process exit");
-        }
-        if(net_manager) {
-            net_manager->install("multiplayer_net",net_requests);
-            if(config.enabled("multiplayer_tick_wrap")) log.write("multiplayer_tick_wrap: active; wrap-safe pulse and timeout comparisons");
-            if(config.enabled("multiplayer_host_roles")) {
-                log.write("multiplayer_host_roles: active; owner publication and native player/system roles reconciled");
-                log.write("multiplayer_staging_join_owner: active; staging guest with local owner follows native failed join");
-            }
-            if(config.enabled("multiplayer_join_lifetime")) log.write("multiplayer_join_lifetime: active; unpublished player released on name/ID copy exception");
-            if(config.enabled("multiplayer_capacity")) log.write("multiplayer_capacity: active; bounds player admission before allocation; session recovery not implied");
-            if(config.enabled("multiplayer_departure_identity")) log.write("multiplayer_departure_identity: active; received self-departure resolves current sender; local timeout/drop paths unchanged");
-            if(config.enabled("multiplayer_cache_session_reset")) log.write("multiplayer_cache_session_reset: active; successful disconnect discards old player lists; NOT_INITED bypasses preserved");
-            if(config.enabled("multiplayer_cache_replay")) log.write("multiplayer_cache_replay: active; cache completion belongs to its original invocation; stale-session clearing and receiver reconciliation remain separate");
-            if(config.enabled("multiplayer_timeout_identity")) log.write("multiplayer_timeout_identity: active; timeout candidates retain identity across roster changes; pulse eligibility and release policy unchanged");
-        }
-        if(sdk_manager) sdk_manager->install("multiplayer_handle_uniqueness",sdk_requests);
-    } catch(const std::exception& ex) { log.write(std::string("Hook rejected; rolling back: ")+ex.what()); return rf::Status::hook_error; }
-    return Status::ok;
+        Log log(host->log_path);
+        prepared->log_active(log);
+    } catch (...) {
+        return static_cast<std::uint32_t>(Status::internal_error);
+    }
+    return 0;
 }
 
-void Bundle::retain(const Config& config, Log& log) {
-    auto& [admission, restart, lifecycle, rejoin, updates, manager, proxy_manager, net_manager, sdk_manager,
-           plans, proxy_requests, net_requests, sdk_requests] = *state_;
-    log.write("READY hooks="+std::to_string(manager->count()));
-    if(proxy_manager) log.write("READY proxy_hooks="+std::to_string(proxy_manager->count()));
-    if(net_manager) log.write("READY net_hooks="+std::to_string(net_manager->count()));
-    if(config.enabled("multiplayer_log_capacity")) log.write("multiplayer_log_capacity: active; native log text bounded to511 characters plus terminator");
-    if(sdk_manager) log.write("READY sdk_hooks="+std::to_string(sdk_manager->count())+"; multiplayer_handle_uniqueness: active");
-    (void)sdk_manager.release();
-    (void)proxy_manager.release();
-    (void)net_manager.release();
-    (void)manager.release();
-    lifecycle.retain();
-    rejoin.retain();
-    updates.retain();
-    admission.retain();
-    restart.retain();
+std::uint32_t __stdcall feature_status(const char* id) noexcept {
+    if (!prepared || !id || !std::string_view(id).starts_with("multiplayer_")) return RF_FEATURE_UNKNOWN;
+    return prepared->snapshot.status(id);
 }
+
+void __stdcall abort() noexcept { delete std::exchange(prepared, nullptr); }
+
+constexpr RoNFixesPluginV1 descriptor{
+    sizeof(RoNFixesPluginV1), "multiplayer_fixes", "1.0.0", 1, nullptr, nullptr,
+    prepare, start, feature_status, abort,
+};
+}
+}
+
+#pragma comment(linker, "/EXPORT:RoNFixesGetPluginV1=_RoNFixesGetPluginV1@0")
+extern "C" const RoNFixesPluginV1* __stdcall RoNFixesGetPluginV1(void) {
+    return &rf::multiplayer_fixes::descriptor;
 }
