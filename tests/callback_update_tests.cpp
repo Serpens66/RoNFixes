@@ -1,4 +1,4 @@
-#include "core/config.hpp"
+#include "fixes/features.hpp"
 #include "fixes/multiplayer_update_completion/native.hpp"
 #include "fixes/multiplayer_callback_lifetime/module.hpp"
 #include "fixes/multiplayer_event_batch/module.hpp"
@@ -64,7 +64,7 @@ int main(){
  require(!rf::Config{}.enabled("multiplayer_callback_lifetime")&&!rf::Config{}.enabled("multiplayer_event_batch"));
  for(unsigned mask=0;mask<4;++mask){
   const std::string cfg=std::string("[fixes]\nmultiplayer_callback_lifetime=")+(mask&1?"true":"false")+"\nmultiplayer_event_batch="+(mask&2?"true":"false")+"\n";
-  bool rejected=false;try{auto parsed=rf::parse_config(cfg);require(parsed.enabled("multiplayer_callback_lifetime")==bool(mask&1)&&parsed.enabled("multiplayer_event_batch")==bool(mask&2));}catch(const std::exception&){rejected=true;}
+  bool rejected=false;try{auto parsed=rf::parse_config(cfg);rf::multiplayer_fixes::validate_dependencies(parsed);require(parsed.enabled("multiplayer_callback_lifetime")==bool(mask&1)&&parsed.enabled("multiplayer_event_batch")==bool(mask&2));}catch(const std::exception&){rejected=true;}
   require(rejected==(mask==2));
  }
 

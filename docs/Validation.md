@@ -11,12 +11,12 @@ RoNFixes targets Win32 with MSVC, C++23, and RelWithDebInfo. The launcher checks
 From the source directory, run the following commands.
 
 ```powershell
-cmake --preset windows-x86
+cmake --preset windows-x86 "-DRONMODBASE_SOURCE_DIR=D:/source/RONModBase"
 cmake --build --preset windows-x86
 ctest --preset windows-x86 --output-on-failure
 ```
 
-The default build registers standalone tests that require no Steam files. The suite covers configuration, PE identity, Win32 arguments, real inline and mid-hooks on test functions, complete byte guards, overlap detection, and rollback after simulated partial activation. The bootstrap test uses a dedicated test program and probe DLL.
+The default build registers standalone tests that require no Steam files. For launcher and bootstrap tests, see the [RONModBase test guide](https://github.com/Serpens66/RONModBase/blob/main/docs/Validation.md).
 
 Optional CMake configuration variables are listed below.
 
@@ -24,26 +24,15 @@ Optional CMake configuration variables are listed below.
 | --- | --- |
 | `RONFIXES_GAME_DIR` | Path to your unmodified installation containing `riseofnations.exe` and the matching DLLs from Steam build `14787288`. Tests check binary identity and can use a module loaded locally or mapped into test memory. |
 | `RONFIXES_NATIVE_FIXTURE_DIR` | Optional directory with separately supplied native fixtures for the relevant research tests. The standard checkout and normal gameplay work without it. |
-| `RONFIXES_PYTHON` | Optional path to the Python interpreter for additional wrapper and bootstrap tests. |
 
 ```powershell
-cmake --preset windows-x86 -DRONFIXES_GAME_DIR="D:/Games/Rise of Nations"
+cmake --preset windows-x86 "-DRONMODBASE_SOURCE_DIR=D:/source/RONModBase" -DRONFIXES_GAME_DIR="D:/Games/Rise of Nations"
 cmake --build --preset windows-x86
 ctest --preset windows-x86 -N
 ctest --preset windows-x86 --output-on-failure
 ```
 
 `ctest -N` lists the tests registered in the current build. After configuring, run an individual group with `ctest --preset windows-x86 -L game` or `ctest --preset windows-x86 -L native-fixture`. The historical full lab run and the default local run can have different test counts. Native fixtures execute only the defined original code paths. Depending on the fixture, controlled stubs replace UI, SDK, or allocator boundaries.
-
-## Proton infrastructure test
-
-Extract the installed build on Linux and use your existing Steam Proton prefix. Set this temporary launch option.
-
-```text
-python3 "/absolute/path/to/install/tests/proton_smoke.py" %command%
-```
-
-The test launches `RoNFixesFixture.exe` with the separate probe DLL under Proton and verifies that the arguments reach the test program. Expect `READY hooks=1`, `INITIALIZATION_STATUS=0`, `APPLICATION_RELEASED`, `APPLICATION_EXIT=0`, and the hook value 77. Remove the launch option afterwards. A live lobby and a game under Proton require separate tests.
 
 ## Save-loading fix
 
@@ -84,12 +73,12 @@ RoNFixes zielt auf Win32 mit MSVC, C++23 und RelWithDebInfo. Der Launcher prüft
 Im Quellverzeichnis:
 
 ```powershell
-cmake --preset windows-x86
+cmake --preset windows-x86 "-DRONMODBASE_SOURCE_DIR=D:/source/RONModBase"
 cmake --build --preset windows-x86
 ctest --preset windows-x86 --output-on-failure
 ```
 
-Der Standard registriert selbstständige Tests ohne Steam-Dateien. Die Suite prüft unter anderem Konfiguration, PE-Identität, Win32-Argumente, echte Inline- und Mid-Hooks an Testfunktionen, vollständige Byteguards, Überschneidungen und Rücknahme nach simulierter Teilaktivierung. Der Bootstrap-Test verwendet ein eigenes Testprogramm mit einer dafür erstellten Probe-DLL.
+Der Standard registriert selbstständige Tests ohne Steam-Dateien. Start- und Bootstrap-Tests beschreibt die [Testanleitung der Basis](https://github.com/Serpens66/RONModBase/blob/main/docs/Validation.md).
 
 Weitere Profile bei der CMake-Konfiguration:
 
@@ -97,26 +86,15 @@ Weitere Profile bei der CMake-Konfiguration:
 | --- | --- |
 | `RONFIXES_GAME_DIR` | Ordner der eigenen unveränderten Installation mit `riseofnations.exe` und den zugehörigen DLLs von Steam-Build `14787288`. Die Tests prüfen die Identität und verwenden beispielsweise ein lokal geladenes oder in Testspeicher abgebildetes Modul. |
 | `RONFIXES_NATIVE_FIXTURE_DIR` | Optionaler Ordner mit separat vorliegenden nativen Testdaten für die betreffenden Forschungstests. Der Standard-Checkout und der Spielbetrieb benötigen ihn nicht. |
-| `RONFIXES_PYTHON` | Optionaler Pfad zum Python-Interpreter für zusätzliche Wrapper- und Bootstrap-Tests. |
 
 ```powershell
-cmake --preset windows-x86 -DRONFIXES_GAME_DIR="D:/Spiele/Rise of Nations"
+cmake --preset windows-x86 "-DRONMODBASE_SOURCE_DIR=D:/source/RONModBase" -DRONFIXES_GAME_DIR="D:/Spiele/Rise of Nations"
 cmake --build --preset windows-x86
 ctest --preset windows-x86 -N
 ctest --preset windows-x86 --output-on-failure
 ```
 
 `ctest -N` zeigt den im aktuellen Build registrierten Umfang. Nach der Konfiguration lassen sich die Gruppen mit `ctest --preset windows-x86 -L game` und `ctest --preset windows-x86 -L native-fixture` gezielt ausführen. Der historische vollständige Laborlauf und der lokale Standardlauf können verschiedene Testanzahlen haben. Native Fixture-Tests führen nur ihre definierten Originalpfade aus. An Schnittstellen zu UI, SDK oder Allokatoren stehen je nach Fixture kontrollierte Ersatzfunktionen.
-
-## Proton-Infrastrukturtest
-
-Die installierte Ausgabe auf Linux entpacken und Steams vorhandenes Proton-Präfix verwenden. Temporäre Startoption:
-
-```text
-python3 "/absoluter/Pfad/zur/Ausgabe/tests/proton_smoke.py" %command%
-```
-
-Der Test startet `RoNFixesFixture.exe` unter Proton mit der separaten Probe-DLL und überprüft die weitergereichten Testargumente. Erwartet werden `READY hooks=1`, `INITIALIZATION_STATUS=0`, `APPLICATION_RELEASED` und `APPLICATION_EXIT=0` sowie Hookwert 77. Entferne danach die Startoption. Eine echte Lobby und eine Partie unter Proton sind separate Prüfungen.
 
 ## Spielstand-Fix
 

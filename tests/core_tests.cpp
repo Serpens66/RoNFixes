@@ -1,5 +1,5 @@
 #include "core/config.hpp"
-#include "core/features.hpp"
+#include "fixes/features.hpp"
 #include "core/module.hpp"
 #include "core/platform.hpp"
 #include "game/ee2024/build.hpp"
@@ -17,79 +17,79 @@ namespace rf::object_mask_damage { ModuleCheck check(const BuildIdentity&); }
 
 static void check(bool value,const char* label) { if(!value) throw std::runtime_error(label); }
 template<class F> static void rejects(F&& f,const char* label) { bool failed=false; try { f(); } catch(const std::exception&) { failed=true; } check(failed,label); }
+static rf::Config parse_profile(std::string_view text) {
+    auto config = rf::parse_config(text);
+    rf::multiplayer_fixes::validate_dependencies(config);
+    return config;
+}
 static DWORD WINAPI replacement() { return 99; }
 static void mid(safetyhook::Context& context) { context.eax=41; }
 int wmain(int argc,wchar_t** argv) {
     try {
         check(rf::sha256({})=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","SHA256 empty");
-        auto config=rf::parse_config("\xef\xbb\xbf[fixes]\r\nsetupwin_save_load=false\r\n");
-        check(!config.enabled("setupwin_save_load"),"Disable fix");
-        for (auto id : {"multiplayer_tick_wrap", "farther_zoom", "build_shift_click",
-                        "build_right_click_cancel", "scale_click_drag_distance"}) {
-            check(rf::Config{}.enabled(id), "New fix enabled by default");
-            check(config.enabled(id), "Old INI inherits new fix default");
-            check(!rf::parse_config(std::string("[fixes]\n")+id+"=false").enabled(id), "New fix explicit off");
-        }
-        check(rf::parse_config("").enabled("setupwin_save_load"),"Default requested fix");
-        check(!rf::parse_config("").enabled("multiplayer_diagnostics"),"Diagnostics default off");
-        check(rf::parse_config("[fixes]\nmultiplayer_diagnostics=true").enabled("multiplayer_diagnostics"),"Diagnostics opt in");
-        rejects([]{rf::parse_config("[fixes]\nsetupwin_save_load=yes");},"Reject malformed boolean");
-        check(!rf::parse_config("").enabled("multiplayer_pump_counter"),"Pump counter default off");
-        check(rf::parse_config("[fixes]\nmultiplayer_pump_counter=true").enabled("multiplayer_pump_counter"),"Pump counter opt in");
-        check(!rf::parse_config("").enabled("multiplayer_apply"),"Apply fix default off");
-        check(!rf::parse_config("").enabled("multiplayer_lock_order"),"Lock ordering default off");
-        check(rf::parse_config("[fixes]\nmultiplayer_lock_order=true\nmultiplayer_start_attempt=true").enabled("multiplayer_lock_order"),"Lock ordering opt in");
-        {bool refused=false;try{rf::parse_config("[fixes]\nmultiplayer_lock_order=true");}catch(const std::exception&){refused=true;}check(refused,"Lock ordering requires callback tracking");}
-        check(!rf::parse_config("").enabled("multiplayer_connection_deadline"),"Connection recovery default off");
-        check(rf::parse_config("[fixes]\nmultiplayer_connection_deadline=true\nmultiplayer_start_attempt=true").enabled("multiplayer_connection_deadline"),"Connection recovery opt in with tracking");
-        {bool refused=false;try{rf::parse_config("[fixes]\nmultiplayer_connection_deadline=true");}catch(const std::exception&){refused=true;}check(refused,"Connection recovery requires tracking");}
-        check(!rf::parse_config("").enabled("multiplayer_timeout_identity"),"Timeout identity default off");
-        check(rf::parse_config("[fixes]\nmultiplayer_timeout_identity=true").enabled("multiplayer_timeout_identity"),"Timeout identity opt in");
-        check(!rf::parse_config("[fixes]\nmultiplayer_timeout_identity=false").enabled("multiplayer_timeout_identity"),"Timeout identity explicit off");
-        check(!rf::parse_config("").enabled("multiplayer_cache_session_reset"),"Cache reset defaults off");
-        rejects([]{rf::parse_config("[fixes]\nmultiplayer_cache_session_reset=true");},"Cache reset needs replay protection");
-        rejects([]{rf::parse_config("[fixes]\nmultiplayer_cache_replay=false\nmultiplayer_cache_session_reset=true");},"Cache reset rejects explicitly disabled companion");
-        check(rf::parse_config("[fixes]\nmultiplayer_cache_session_reset=true\nmultiplayer_cache_replay=true").enabled("multiplayer_cache_session_reset"),"Cache pair accepts reverse configuration order");
-        check(rf::parse_config("[fixes]\nmultiplayer_cache_replay=true\nmultiplayer_cache_session_reset=true").enabled("multiplayer_cache_session_reset"),"Cache pair enabled");
+        const auto config = parse_profile("\xef\xbb\xbf[plugins]\r\nsetupwin_save_load=false\r\n");
+        check(!config.plugins.at("setupwin_save_load"), "Disable standalone fix");
+        check(!parse_profile("").plugins.contains("setupwin_save_load"), "Standalone fix requires opt-in");
+        check(!parse_profile("").enabled("multiplayer_tick_wrap"), "Multiplayer component requires opt-in");
+        check(!parse_profile("").enabled("multiplayer_diagnostics"),"Diagnostics default off");
+        check(parse_profile("[fixes]\nmultiplayer_diagnostics=true").enabled("multiplayer_diagnostics"),"Diagnostics opt in");
+        rejects([]{parse_profile("[fixes]\nsetupwin_save_load=yes");},"Reject malformed boolean");
+        check(!parse_profile("").enabled("multiplayer_pump_counter"),"Pump counter default off");
+        check(parse_profile("[fixes]\nmultiplayer_pump_counter=true").enabled("multiplayer_pump_counter"),"Pump counter opt in");
+        check(!parse_profile("").enabled("multiplayer_apply"),"Apply fix default off");
+        check(!parse_profile("").enabled("multiplayer_lock_order"),"Lock ordering default off");
+        check(parse_profile("[fixes]\nmultiplayer_lock_order=true\nmultiplayer_start_attempt=true").enabled("multiplayer_lock_order"),"Lock ordering opt in");
+        {bool refused=false;try{parse_profile("[fixes]\nmultiplayer_lock_order=true");}catch(const std::exception&){refused=true;}check(refused,"Lock ordering requires callback tracking");}
+        check(!parse_profile("").enabled("multiplayer_connection_deadline"),"Connection recovery default off");
+        check(parse_profile("[fixes]\nmultiplayer_connection_deadline=true\nmultiplayer_start_attempt=true").enabled("multiplayer_connection_deadline"),"Connection recovery opt in with tracking");
+        {bool refused=false;try{parse_profile("[fixes]\nmultiplayer_connection_deadline=true");}catch(const std::exception&){refused=true;}check(refused,"Connection recovery requires tracking");}
+        check(!parse_profile("").enabled("multiplayer_timeout_identity"),"Timeout identity default off");
+        check(parse_profile("[fixes]\nmultiplayer_timeout_identity=true").enabled("multiplayer_timeout_identity"),"Timeout identity opt in");
+        check(!parse_profile("[fixes]\nmultiplayer_timeout_identity=false").enabled("multiplayer_timeout_identity"),"Timeout identity explicit off");
+        check(!parse_profile("").enabled("multiplayer_cache_session_reset"),"Cache reset defaults off");
+        rejects([]{parse_profile("[fixes]\nmultiplayer_cache_session_reset=true");},"Cache reset needs replay protection");
+        rejects([]{parse_profile("[fixes]\nmultiplayer_cache_replay=false\nmultiplayer_cache_session_reset=true");},"Cache reset rejects explicitly disabled companion");
+        check(parse_profile("[fixes]\nmultiplayer_cache_session_reset=true\nmultiplayer_cache_replay=true").enabled("multiplayer_cache_session_reset"),"Cache pair accepts reverse configuration order");
+        check(parse_profile("[fixes]\nmultiplayer_cache_replay=true\nmultiplayer_cache_session_reset=true").enabled("multiplayer_cache_session_reset"),"Cache pair enabled");
         check(!rf::Config{}.enabled("multiplayer_log_capacity"),"Log capacity defaults off");
         check(!rf::Config{}.enabled("multiplayer_text_transport"),"Transport default off");
         const std::array transportDependencies{"multiplayer_lobby_admission","multiplayer_update_completion","multiplayer_lifecycle","multiplayer_callback_lifetime","multiplayer_event_batch","multiplayer_search_recovery","multiplayer_rejected_create","multiplayer_rejected_update"};
         for(unsigned missing=0;missing<=transportDependencies.size();++missing){
             std::string ini="[fixes]\nmultiplayer_text_transport=true\n";
             for(unsigned i=0;i<transportDependencies.size();++i)if(i!=missing)ini+=std::string(transportDependencies[i])+"=true\n";
-            if(missing<transportDependencies.size())rejects([&]{rf::parse_config(ini);},"Transport dependency refused");
-            else check(rf::parse_config(ini).enabled("multiplayer_text_transport"),"Complete transport opt in");
+            if(missing<transportDependencies.size())rejects([&]{parse_profile(ini);},"Transport dependency refused");
+            else check(parse_profile(ini).enabled("multiplayer_text_transport"),"Complete transport opt in");
         }
         check(!rf::Config{}.enabled("multiplayer_receiver_cache_move"),"Receiver cache move defaults off");
-        check(rf::parse_config("[fixes]\nmultiplayer_receiver_cache_move=true").enabled("multiplayer_receiver_cache_move"),"Receiver cache move opt in");
-        check(!rf::parse_config("[fixes]\nmultiplayer_receiver_cache_move=false").enabled("multiplayer_receiver_cache_move"),"Receiver cache move explicit off");
+        check(parse_profile("[fixes]\nmultiplayer_receiver_cache_move=true").enabled("multiplayer_receiver_cache_move"),"Receiver cache move opt in");
+        check(!parse_profile("[fixes]\nmultiplayer_receiver_cache_move=false").enabled("multiplayer_receiver_cache_move"),"Receiver cache move explicit off");
         check(!rf::Config{}.enabled("multiplayer_create_pre_submit"),"Create pre-submit defaults off");
-        check(rf::parse_config("[fixes]\nmultiplayer_create_pre_submit=true").enabled("multiplayer_create_pre_submit"),"Create pre-submit opt in");
-        check(!rf::parse_config("[fixes]\nmultiplayer_create_pre_submit=false").enabled("multiplayer_create_pre_submit"),"Create pre-submit explicit off");
+        check(parse_profile("[fixes]\nmultiplayer_create_pre_submit=true").enabled("multiplayer_create_pre_submit"),"Create pre-submit opt in");
+        check(!parse_profile("[fixes]\nmultiplayer_create_pre_submit=false").enabled("multiplayer_create_pre_submit"),"Create pre-submit explicit off");
         check(!rf::Config{}.enabled("multiplayer_lobby_admission"),"Admission defaults off");
-        rejects([]{rf::parse_config("[fixes]\nmultiplayer_lobby_admission=true");},"Admission needs its lifecycle and callback companions");
+        rejects([]{parse_profile("[fixes]\nmultiplayer_lobby_admission=true");},"Admission needs its lifecycle and callback companions");
         check(!rf::Config{}.enabled("multiplayer_handle_uniqueness"),"Handle uniqueness defaults off");
-        check(rf::parse_config("[fixes]\nmultiplayer_handle_uniqueness=true").enabled("multiplayer_handle_uniqueness"),"Handle uniqueness opt in");
-        check(rf::parse_config("[fixes]\nmultiplayer_log_capacity=true").enabled("multiplayer_log_capacity"),"Log capacity opt in");
+        check(parse_profile("[fixes]\nmultiplayer_handle_uniqueness=true").enabled("multiplayer_handle_uniqueness"),"Handle uniqueness opt in");
+        check(parse_profile("[fixes]\nmultiplayer_log_capacity=true").enabled("multiplayer_log_capacity"),"Log capacity opt in");
         check(!rf::Config{}.enabled("multiplayer_search_recovery"),"Search recovery defaults off");
         for(unsigned mask=0;mask<8;++mask){
             std::string cfg="[fixes]\nmultiplayer_search_recovery=";cfg+=(mask&1)?"true":"false";
             cfg+="\nmultiplayer_event_batch=";cfg+=(mask&2)?"true":"false";
             cfg+="\nmultiplayer_callback_lifetime=";cfg+=(mask&4)?"true":"false";
             bool rejected=false;
-            try{auto parsed=rf::parse_config(cfg);check(parsed.enabled("multiplayer_search_recovery")==bool(mask&1),"Search option preserved");}
+            try{auto parsed=parse_profile(cfg);check(parsed.enabled("multiplayer_search_recovery")==bool(mask&1),"Search option preserved");}
             catch(const std::exception&){rejected=true;}
             check(rejected==bool(((mask&1)&&!(mask&2))||((mask&2)&&!(mask&4))),"Search cleanup dependency matrix");
         }
         for(auto id:{"multiplayer_name_slot","multiplayer_invitation_intent","multiplayer_ready_slot_guard","multiplayer_cache_replay","multiplayer_member_removed","multiplayer_context_retention","multiplayer_lifecycle","multiplayer_create_error","multiplayer_session_failure","multiplayer_join_failure","multiplayer_owner_guard","multiplayer_start_attempt","multiplayer_mod_description","multiplayer_lobby_initialization"}) {
-            check(!rf::parse_config("").enabled(id),"Additional proxy fix defaults off");
-            check(rf::parse_config(std::string("[fixes]\n")+id+"=true").enabled(id),"Additional proxy fix opt in");
-            check(!rf::parse_config(std::string("[fixes]\n")+id+"=false").enabled(id),"Additional proxy fix explicit off");
+            check(!parse_profile("").enabled(id),"Additional proxy fix defaults off");
+            check(parse_profile(std::string("[fixes]\n")+id+"=true").enabled(id),"Additional proxy fix opt in");
+            check(!parse_profile(std::string("[fixes]\n")+id+"=false").enabled(id),"Additional proxy fix explicit off");
         }
-        check(!rf::parse_config("").enabled("multiplayer_member_batch"),"Member batch default off");
-        check(rf::parse_config("[fixes]\nmultiplayer_member_batch=true").enabled("multiplayer_member_batch"),"Member batch opt in");
-        rejects([]{rf::parse_config("[fixes]\nunknown=true");},"Reject unknown key");
-        rejects([]{rf::parse_config("[fixes]\nsetupwin_save_load=true\nsetupwin_save_load=false");},"Reject duplicate");
+        check(!parse_profile("").enabled("multiplayer_member_batch"),"Member batch default off");
+        check(parse_profile("[fixes]\nmultiplayer_member_batch=true").enabled("multiplayer_member_batch"),"Member batch opt in");
+        check(parse_profile("[fixes]\ncustom_plugin_option=true").enabled("custom_plugin_option"), "Host accepts consumer settings");
+        rejects([]{parse_profile("[plugins]\nsetupwin_save_load=true\nsetupwin_save_load=false");},"Reject duplicate");
         for(auto arg:{L"",L"a b",L"x\"y",L"trailing\\",L"\\\\\"",L"Grüße"}) {
             int count{}; auto command=L"fixture "+rf::quote_argument(arg);
             auto parsed=CommandLineToArgvW(command.c_str(),&count);
@@ -105,21 +105,17 @@ int wmain(int argc,wchar_t** argv) {
         auto corrupted=own; corrupted[0]=0; rejects([&]{rf::inspect_pe(corrupted);},"Malformed header rejected");
         check(rf::save_load::check(known).status == rf::Status::ok,
               "Audited early-check build accepted for experimental tests");
-        check(rf::fix_plugin("multiplayer_lobby_initialization") == "multiplayer_fixes" &&
-              rf::fix_plugin("multiplayer_pump_counter") == "multiplayer_fixes",
-              "Lobby and pump options use the shared multiplayer package");
-
         for (const auto damage_check : {rf::bark_trireme_damage::check, rf::object_mask_damage::check}) {
             check(damage_check(known).status == rf::Status::ok, "Damage fix accepts the audited build");
             check(damage_check(identity).status == rf::Status::unsupported_build, "Damage fix rejects other builds");
         }
-        check(!config.enabled("bark_trireme_damage") && !config.enabled("object_mask_damage"),
+        check(!config.plugins.contains("bark_trireme_damage") && !config.plugins.contains("object_mask_damage"),
               "Damage fixes are opt-in");
-        const auto bark_only = rf::parse_config("[fixes]\nbark_trireme_damage=true\n");
-        const auto mask_only = rf::parse_config("[fixes]\nobject_mask_damage=true\n");
-        check(bark_only.enabled("bark_trireme_damage") && !bark_only.enabled("object_mask_damage"),
+        const auto bark_only = parse_profile("[plugins]\nbark_trireme_damage=true");
+        const auto mask_only = parse_profile("[plugins]\nobject_mask_damage=true");
+        check(bark_only.plugins.at("bark_trireme_damage") && !bark_only.plugins.contains("object_mask_damage"),
               "Bark and Trireme fix is independent of the object mask fix");
-        check(mask_only.enabled("object_mask_damage") && !mask_only.enabled("bark_trireme_damage"),
+        check(mask_only.plugins.at("object_mask_damage") && !mask_only.plugins.contains("bark_trireme_damage"),
               "Object mask fix is independent of the Bark and Trireme fix");
 
         auto code=static_cast<std::uint8_t*>(VirtualAlloc(nullptr,4096,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));

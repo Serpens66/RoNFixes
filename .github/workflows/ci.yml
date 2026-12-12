@@ -17,9 +17,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Configure
-        run: |
-          $python = (Get-Command python -CommandType Application).Source
-          cmake --preset windows-x86 "-DRONFIXES_PYTHON=$python"
+        run: cmake --preset windows-x86
       - name: Build
         run: cmake --build --preset windows-x86 --parallel
       - name: Test

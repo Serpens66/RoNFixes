@@ -4,55 +4,19 @@
 
 # RoNFixes
 
-RoNFixes hosts native mods and ships optional fixes for **Rise of Nations: Extended Edition**, Steam build **14787288** (June 2024). It requires a local installation of that build. Launch the game through RoNFixes to load the selected plugins.
+RoNFixes is a native add-on for [RONModBase](https://github.com/Serpens66/RONModBase) and **Rise of Nations: Extended Edition**, Steam build **14787288** (June 2024).
 
-## What it fixes
+The standard profile enables fixes for rapid Shift-click placement, right-click cancellation, map click and drag thresholds, multiplayer tick-counter wrapping, and the experimental crash fix for multiplayer saves with missing participants. It also unlocks the existing farther camera step. Optional fixes cover damage modifiers, terrain vertex buffers and a range of multiplayer lobby and connection paths. [Fix catalog](docs/Fix_Catalog.md#english) · [Multiplayer test evidence](docs/Multiplayer_Test_Evidence.md#english).
 
-**Enabled in the standard profile**
+## Install and start
 
-- **Local mods and solo scripts.** Disabled local mods can supply menu assets at startup, and separately selected solo scripts can fail because the game looks in the wrong folder. RoNFixes applies the saved mod status before loading the menu and uses the selected package's script path. “Reload Assets” restarts the game with the fixes still loaded. [Mod loading and restart](docs/Game_Build_And_Local_Mods.md#english).
-- **Multiplayer saves.** Loading a save with missing players can crash when an early mod switch destroys the lobby window before the game resets it. The experimental fix delays the mod switch until after the player check. [Tested rejection cases](docs/SetupWin_Fix_Contract.md#english).
-- **Map input.** Fast Shift-clicks can place consecutive buildings, and right-click cancels placement even if the pointer moves. Map click/drag thresholds scale with the view height. [Input fixes](docs/Map_Input.md)
-- **Multiplayer timing.** Heartbeat and player timeout checks now account for the 32-bit Windows tick counter wrapping after about 49.7 days.
-- **Multiplayer mod check.** PlayFab lobbies report mismatched required mods and missing RoNFixes confirmations in the local lobby chat. [Lobby compatibility](docs/Mod_Packages.md#exchange-fingerprints-in-a-multiplayer-lobby)
+1. Set up [RONModBase](https://github.com/Serpens66/RONModBase#install-and-start) and check that it finds your game.
+2. Extract the [RoNFixes add-on](https://github.com/Serpens66/RoNFixes/releases) into the same RONModBase folder. If a binary release is unavailable, [build the add-on from source](docs/Build_and_Packaging.md). Keep the top-level `RoNFixes.ini` and the merged `plugins` directory in that folder.
+3. Start Steam and sign in. On Windows run **Start-RoNFixes.cmd**. On Linux with the RONModBase Proton package run **Start-RoNFixes**. Use **Start-RONModBase** (with `.cmd` on Windows) to start without RoNFixes.
 
-The standard profile also unlocks the existing farther camera zoom step in all game modes. [Camera and game compatibility](docs/Game_Build_And_Local_Mods.md#english).
+Change standalone plugin settings under `[plugins]` in `RoNFixes.ini` and the components of `multiplayer_fixes` under `[fixes]`. Restart to apply a changed profile. [Build and packaging](docs/Build_and_Packaging.md).
 
-**Optional fixes**
-
-- **Terrain vertex buffers.** Preserves existing terrain resources when growth allocation fails and retries missing geometry. Defaults off and remains experimental. [Contract and deterministic tests](src/fixes/terrain_vertex_growth/README.md).
-
-- **Additive rule mods.** Optional Solo rule fragments, rule combinations and formatted Workshop details. [Usage and package format](docs/Additive_Mods.md#english).
-- **Damage modifiers.** Fixes the wrong age assigned to Barks and Triremes when mod assets reload early, and restores class damage modifiers whose malformed lookup keys caused the game to use 100%. [Barks and Triremes](src/fixes/bark_trireme_damage/README.md#english) · [Object masks](src/fixes/object_mask_damage/README.md#english).
-- **Multiplayer lobbies and connections.** Handles specific failures when creating, joining, rejoining or starting a lobby, including silent creation failures, stuck starts, stale callbacks and incorrect host roles. [Lobby sessions](docs/Multiplayer_Sessions.md#english) · [Lobby lifecycle](docs/Multiplayer_Lifecycle.md#english).
-- **Player lists and lobby settings.** Handles incomplete member updates, misassigned departures and timeouts, Ready clicks without a local player slot and dropped settings changes. [Player lists](docs/Multiplayer_Roster.md#english) · [Apply changes](docs/Multiplayer_Apply_Fix.md#english).
-- **Search, invitations and messages.** Handles search errors reported as successes, invitations lost while the roster is incomplete, and errors when transferring names and mod or scenario descriptions. [Search and text transport](docs/Multiplayer_Codec_Search.md#english).
-
-Test coverage varies by optional multiplayer fix. The [fix catalog](docs/Fix_Catalog.md#english) lists each option and its dependencies. The [multiplayer test report](docs/Multiplayer_Test_Evidence.md#english) records the cases tested in-game and offline.
-
-## Start on Windows
-
-Open Steam and sign in. Run the portable Windows starter if you use the prebuilt package. For a build installed from source, give the launcher the path to your June 2024 game executable.
-
-~~~powershell
-.\RoNFixesLauncher.exe --game "D:\Games\Rise of Nations\riseofnations.exe"
-~~~
-
-The standalone launcher reads `RoNFixes.ini` from its own directory by default. Change the switches under `[fixes]` and restart through the launcher. Use `--config` to select another profile. For a comparison run through the launcher with every game hook disabled, select `--config .\AllesAus.ini`. The normal Steam Play button starts the unpatched game. [All-off profile](config/AllesAus.ini) · [Standard profile](config/RoNFixes.ini) · [Launcher options and logs](docs/Build_and_Packaging.md#launcher-options).
-
-For Linux, use the [Steam and Proton guide](docs/Linux_Steam_Proton.md#english).
-
-## Author mods
-
-Use the [package manifest and validator](docs/Mod_Packages.md) for stable IDs, dependencies, network modes and offline session comparison.
-
-Use [Modding.ini](config/Modding.ini) to start with every shipped fix disabled. Native Win32 mods use the same [plugin interface](docs/Mod_Packages.md#start-a-native-plugin) as the shipped fixes. The host checks and installs their hook plans together.
-
-## Build or reuse a fix
-
-The [build and packaging guide](docs/Build_and_Packaging.md#english) covers the Win32 build, offline tests and portable packages. The [fix catalog](docs/Fix_Catalog.md#english) links to the module source and its test evidence. For adding or porting a module, see the [hook and rollback contracts](docs/Architecture.md#add-a-module). An independently built Win32 mod can query which RoNFixes features are active and keep its existing behavior when the feature is missing. XML and BHS mods can continue to use regular packages and the optional additive rule format. [Status API](docs/Architecture.md#feature-status-api-v1) · [Additive rule mods](docs/Additive_Mods.md#english)
-
-RoNFixes is released under the [MIT License](LICENSE). Dependencies retain their own licenses. [Dependency versions and licenses](third_party/Versions.md#english).
+RoNFixes is released under the [MIT License](LICENSE). Its [dependencies](third_party/Versions.md) retain their licenses.
 
 ## Credits
 
@@ -73,55 +37,19 @@ Thanks to everyone whose reports, research and tests contributed to RoNFixes.
 
 # RoNFixes
 
-RoNFixes lädt native Mods und bringt optionale Fixes für **Rise of Nations: Extended Edition** mit, Steam-Build **14787288** (Juni 2024). Du brauchst eine lokale Installation dieses Builds. Starte das Spiel über RoNFixes, um die ausgewählten Plugins zu laden.
+RoNFixes ist ein natives Zusatzpaket für [RONModBase](https://github.com/Serpens66/RONModBase) und **Rise of Nations: Extended Edition**, Steam-Build **14787288** (Juni 2024).
 
-## Welche Bugs behebt RoNFixes?
+Das Standardprofil korrigiert schnelle Shift-Klicks beim Bauen, den Abbruch per Rechtsklick, die Klick- und Ziehschwellen auf der Karte und den Überlauf des Multiplayer-Zeitgebers. Es enthält außerdem den experimentellen Fix für einen Absturz bei Multiplayer-Spielständen mit fehlenden Teilnehmern und schaltet die vorhandene weitere Kamerastufe frei. Weitere Schalter beheben Fehler bei Schadensmultiplikatoren, Terrain-Puffern, Multiplayer-Lobbys und Verbindungen. [Fix-Katalog](docs/Fix_Catalog.md#deutsch) · [Multiplayer-Testnachweise](docs/Multiplayer_Test_Evidence.md#deutsch).
 
-**In der Standardkonfiguration aktiv**
+## Installieren und starten
 
-- **Lokale Mods und Solo-Skripte.** Deaktivierte lokale Mods können beim Spielstart Menüdateien und Grafiken laden. Separat ausgewählte Solo-Skripte können scheitern, wenn das Spiel im falschen Ordner sucht. RoNFixes übernimmt den gespeicherten Modstatus vor dem Menü und lädt das Skript aus dem ausgewählten Paket. „Reload Assets“ startet das Spiel erneut mit den Fixes. [Mod-Laden und Neustart](docs/Game_Build_And_Local_Mods.md#deutsch).
-- **Multiplayer-Spielstände.** Beim Laden eines Spielstands mit fehlenden Mitspielern kann ein vorzeitiger Modwechsel das Lobbyfenster zerstören und beim Zurücksetzen einen Absturz auslösen. Der experimentelle Fix verschiebt den Modwechsel bis nach der Teilnehmerprüfung. [Geprüfte Ablehnungspfade](docs/SetupWin_Fix_Contract.md#deutsch).
-- **Karteneingaben.** Schnelle Shift-Klicks können Gebäude in Folge platzieren. Rechtsklick bricht die Platzierung auch bei Mausbewegung ab. Die Klick- und Ziehschwellen skalieren mit der Ansichtshöhe. [Eingabefixes](docs/Map_Input.md)
-- **Multiplayer-Zeitmessung.** Heartbeat- und Timeout-Prüfungen berücksichtigen, dass der 32-Bit-Zähler nach rund 49,7 Tagen Windows-Laufzeit überläuft.
-- **Multiplayer-Modabgleich.** PlayFab-Lobbys melden abweichende Pflichtmods und fehlende RoNFixes-Bestätigungen im lokalen Lobbychat. [Lobby-Abgleich](docs/Mod_Packages.md#automatischer-lobby-abgleich)
+1. Richte [RONModBase](https://github.com/Serpens66/RONModBase#installieren-und-starten) ein und prüfe, ob die Basis dein Spiel findet.
+2. Entpacke das [RoNFixes-Zusatzpaket](https://github.com/Serpens66/RoNFixes/releases) in denselben RONModBase-Ordner. Falls noch kein Binärpaket verfügbar ist, [baue das Zusatzpaket aus dem Quellcode](docs/Build_and_Packaging.md#deutsch). Die `RoNFixes.ini` liegt dort direkt neben dem zusammengeführten Ordner `plugins`.
+3. Öffne Steam und melde dich an. Öffne unter Windows **Start-RoNFixes.cmd**, mit dem Linux-Proton-Paket der Basis **Start-RoNFixes**. Mit **Start-RONModBase** (unter Windows mit `.cmd`) startest du ohne RoNFixes.
 
-In der Standardkonfiguration ist außerdem die vorhandene weitere Kamerastufe in allen Spielmodi verfügbar. [Kamerazoom](docs/Game_Build_And_Local_Mods.md#kamerazoom).
+Einzelne Plugins schaltest du in der `RoNFixes.ini` unter `[plugins]`. Die Komponenten von `multiplayer_fixes` wählst du unter `[fixes]`. Änderungen werden beim nächsten Start aktiv. [Bauen und paketieren](docs/Build_and_Packaging.md#deutsch).
 
-**Optional zuschaltbar**
-
-- **Terrain-Vertex-Puffer.** Erhält vorhandene Ressourcen bei fehlgeschlagenem Wachstum und wiederholt die Erzeugung fehlender Geometrie. Standardmäßig aus und experimentell. [Vertrag und deterministische Tests](src/fixes/terrain_vertex_growth/README.md#deutsch).
-
-- **Additive Regelmods.** Optionale Solo-Teilmods, Regelkombinationen und formatierte Workshop-Details. [Nutzung und Paketformat](docs/Additive_Mods.md#deutsch).
-- **Schadensberechnung.** Korrigiert das falsche Zeitalter von Barks und Triremen beim frühen Nachladen von Moddateien. Stellt außerdem Klassenmultiplikatoren wieder her, die durch fehlerhafte Objektmasken-Schlüssel auf 100 % fielen. [Barks und Triremen](src/fixes/bark_trireme_damage/README.md#deutsch) · [Objektmasken](src/fixes/object_mask_damage/README.md#deutsch).
-- **Multiplayer-Lobbys und Verbindungen.** Behandelt konkrete Fehler beim Erstellen, Beitreten, Wiederbeitreten und Starten einer Lobby, darunter stille Erstellungsfehler, hängende Starts, verspätete Rückrufe und fehlerhafte Hostrollen. [Lobby-Sitzungen](docs/Multiplayer_Sessions.md#deutsch) · [Lobby-Lebensdauer](docs/Multiplayer_Lifecycle.md#deutsch).
-- **Spielerlisten und Lobby-Einstellungen.** Behandelt unvollständige Mitglieder-Updates, falsch zugeordnete Austritte und Timeouts, Bereit-Klicks ohne lokalen Spielerplatz und verlorene Einstellungsänderungen. [Spielerlisten](docs/Multiplayer_Roster.md#deutsch) · [Änderungen übernehmen](docs/Multiplayer_Apply_Fix.md#deutsch).
-- **Suche, Einladungen und Nachrichten.** Behandelt als Erfolg gemeldete Suchfehler, verlorene Einladungen bei unvollständiger Spielerliste sowie Übertragungsfehler bei Namen und Mod- oder Szenariobeschreibungen. [Suche und Texttransport](docs/Multiplayer_Codec_Search.md#deutsch).
-
-Der Teststand der optionalen Multiplayer-Fixes variiert. Der [Fix-Katalog](docs/Fix_Catalog.md#deutsch) listet die Schalter und Abhängigkeiten. Die [Testnachweise](docs/Multiplayer_Test_Evidence.md#deutsch) dokumentieren die geprüften Abläufe im Spiel und offline.
-
-## Windows starten
-
-Öffne Steam und melde dich an. Für das fertige Windows-Paket öffnest du den portablen Starter. Beim selbst installierten Build gibst du dem Launcher den Pfad zur Spiel-EXE vom Juni 2024.
-
-~~~powershell
-.\RoNFixesLauncher.exe --game "D:\Spiele\Rise of Nations\riseofnations.exe"
-~~~
-
-Der eigenständige Launcher liest standardmäßig die `RoNFixes.ini` aus seinem eigenen Ordner. Ändere die Schalter unter `[fixes]` und starte das Spiel über den Launcher neu. Mit `--config` wählst du ein anderes Profil. Für einen Vergleichslauf ohne Spiel-Hooks wählst du `--config .\AllesAus.ini`. Über die normale Steam-Schaltfläche startest du das ungepatchte Spiel. [Profil ohne Hooks](config/AllesAus.ini) · [Standardprofil](config/RoNFixes.ini) · [Launcher-Optionen und Logs](docs/Build_and_Packaging.md#launcher-optionen).
-
-Unter Linux folge der [Anleitung für Steam und Proton](docs/Linux_Steam_Proton.md#deutsch).
-
-## Mods erstellen
-
-Das [Modpaket- und Prüfwerkzeug](docs/Mod_Packages.md#deutsch) dokumentiert Paket-IDs, Abhängigkeiten, Netzwerkmodi und den Vergleich von Sitzungsdaten.
-
-Mit [Modding.ini](config/Modding.ini) sind alle mitgelieferten Fixes beim Start deaktiviert. Native Win32-Mods verwenden dieselbe [Plugin-Schnittstelle](docs/Mod_Packages.md#native-plugins) wie die mitgelieferten Fixes. Der Host prüft und installiert ihre Hookpläne gemeinsam.
-
-## Selbst bauen oder einen Fix übernehmen
-
-Die [Build- und Paketanleitung](docs/Build_and_Packaging.md#deutsch) erklärt den Win32-Build, die Offline-Tests und die portablen Pakete. Der [Fix-Katalog](docs/Fix_Catalog.md#deutsch) führt zum Modulcode und zu den Testnachweisen. Die [Entwicklerhinweise](docs/Architecture.md#ein-weiteres-modul-hinzufügen) erklären, wie du ein Modul ergänzt oder portierst. Ein separat gebauter Win32-Mod kann abfragen, welche RoNFixes-Funktionen aktiv sind, und bei fehlender Funktion sein bisheriges Verhalten verwenden. XML- und BHS-Mods können weiterhin reguläre Pakete und das optionale additive Regelformat nutzen. [Status-API](docs/Architecture.md#status-api-v1) · [Additive Regelmods](docs/Additive_Mods.md#deutsch)
-
-RoNFixes steht unter der [MIT-Lizenz](LICENSE). Die verwendeten Bibliotheken behalten ihre jeweiligen Lizenzen. [Versionen und Lizenzen der Abhängigkeiten](third_party/Versions.md#deutsch).
+RoNFixes steht unter der [MIT-Lizenz](LICENSE). Die [Abhängigkeiten](third_party/Versions.md#deutsch) behalten ihre Lizenzen.
 
 ## Credits
 

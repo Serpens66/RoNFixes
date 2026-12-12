@@ -8,8 +8,8 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 ## Select and port a fix
 
-1. Find the setting and source directory below. The [shipped INI](../config/RoNFixes.ini) enables `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom`, `local_mod_startup`, and `local_mod_scripts`, plus the launcher restart adapter. When a setting is omitted, the [feature catalog](../src/core/features.hpp) defaults `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom`, and `game_restart` to enabled. The three [map input fixes](Map_Input.md) are enabled both in the shipped INI and when omitted. Other omitted settings default to off.
-2. Start with a copy of [AllesAus.ini](../config/AllesAus.ini) to test an individual fix. Enable the fix and its required settings in that copy, then pass the file with `--config` to the [launcher](../README.md#start-on-windows). For network fixes, check the shared hook sites below.
+1. Read the [shipped profile](../config/RoNFixes.ini). Activate standalone DLLs under `[plugins]`. The `multiplayer_fixes` DLL uses the individual settings under `[fixes]`. Omitted RoNFixes settings default to off.
+2. Test an individual fix from a separate profile in the RONModBase directory. Choose that profile with the [RONModBase starter](https://github.com/Serpens66/RONModBase#install-and-start). For network fixes, check the shared hook sites below.
 3. Before porting a fix, read its contract and hooking requirements together. The contract covers module path, hash, PE32, CodeView GUID and age, RVA and complete instruction bytes, registers and stack, ownership, lifetime, and cleanup paths. Audit the contract against the original binary for each target build. The [extension contract](Architecture.md#english) describes shared installation and rollback.
 4. Record the game build, settings, and execution path with test results. CTest and isolated tests against a local binary image verify their specific cases. The [runtime reports](#in-game-evidence) document the game flows observed separately.
 
@@ -17,17 +17,12 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 | Setting or component | Source directory | Behavior and evidence |
 | --- | --- | --- |
-| `mod_observation` | [mod_observation](../src/fixes/mod_observation/) | Optional local observation of game dispatch, verified native file operations, saves and replays. [Event contract](Mod_Observation.md) |
 | `graphics_device_diagnostics` | [graphics_device_diagnostics](../src/fixes/graphics_device_diagnostics/) | Optional capture of the first observed Direct3D device loss. [Capture and hook contract](Graphics_Device_Diagnostics.md) |
 | `setupwin_save_load` | [setupwin_save_load](../src/fixes/setupwin_save_load/) | Defers the mod switch until after participant validation when loading a multiplayer save. Three instrumented rejection paths across two processes. [Contract](SetupWin_Fix_Contract.md#english) |
 | `farther_zoom` | [farther_zoom](../src/fixes/farther_zoom/) | Enables the farther camera step. Covered by `farther_zoom_native` and a local game test. [Camera zoom](Game_Build_And_Local_Mods.md#camera-zoom) |
 | `terrain_vertex_growth` | [terrain_vertex_growth](../src/fixes/terrain_vertex_growth/) | Optional terrain buffer allocation recovery, preserved partial progress and delayed retry. Defaults off. [Contract and deterministic tests](../src/fixes/terrain_vertex_growth/README.md) |
-| `local_mod_startup` | [local_mod_startup](../src/fixes/local_mod_startup/) | Reads the saved state of local packages before the first menu assets load. [Startup contract](Game_Build_And_Local_Mods.md#mod-status-at-startup) |
-| `additive_mods` | [additive_mods](../src/fixes/additive_mods/) | Optional Solo rule fragments, combinations and formatted Workshop details. [Package format](Additive_Mods.md#english) |
-| `local_mod_scripts` | [local_mod_scripts](../src/fixes/local_mod_scripts/) | Supplies the exact local path for the selected standalone solo BHS script. [BHS contract](Game_Build_And_Local_Mods.md#separate-solo-script-selection) |
 | `bark_trireme_damage` | [bark_trireme_damage](../src/fixes/bark_trireme_damage/) | Preserves the age of both vanilla ships in the damage matrix during the early reload. [Game test and matrix](../src/fixes/bark_trireme_damage/README.md#verification) |
 | `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Restores the `balance.xml` keys for class multipliers. [Game test and matrix](../src/fixes/object_mask_damage/README.md#verification) |
-| `game_restart` | [game_restart](../src/fixes/game_restart/) | Uses launcher-provided shared memory for “Reload Assets”. The launcher starts the successor through the same bootstrap after native cleanup. With the setting off, the game handles the restart itself and the successor runs without RoNFixes. The exit code alone is insufficient to trigger a managed restart. [Restart contract](Game_Build_And_Local_Mods.md#reload-assets-and-the-successor-process) |
 | `build_shift_click`, `build_right_click_cancel`, `scale_click_drag_distance` | [input](../src/fixes/input/) | Preserves Shift building clicks and right-button cancellation. Scales the map click/drag thresholds. [Native contract](Map_Input.md) |
 
 ## Multiplayer contracts for porting
@@ -61,7 +56,6 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | `multiplayer_saved_transition` | [multiplayer_saved_transition](../src/fixes/multiplayer_saved_transition/) | Uses the updated lobby host role when resetting members during a saved-game transition. |
 | `multiplayer_endpoint_identity` | [multiplayer_endpoint_identity](../src/fixes/multiplayer_endpoint_identity/) | Preserves the new Party endpoint when stale cleanup arrives. |
 | `multiplayer_diagnostics` | [multiplayer_diagnostics](../src/fixes/multiplayer_diagnostics/) | Logs lobby setup, errors, and departure. [Diagnostics contract](Multiplayer_Diagnostics.md#english) |
-| `multiplayer_fingerprint` | [multiplayer_fingerprint](../src/fixes/multiplayer_fingerprint/) | Exchanges declared mod fingerprints via PlayFab. Checks Quickmatch, countdown, and the common entry into a new network game. [Profile and snapshot](Mod_Packages.md#exchange-fingerprints-in-a-multiplayer-lobby) |
 
 ## Network layer, callbacks, and messages
 
@@ -85,7 +79,6 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 | `multiplayer_search_recovery` | [multiplayer_search_recovery](../src/fixes/multiplayer_search_recovery/) | Preserves the prior list when search conversion or allocation fails. |
 | `multiplayer_invitation_intent` | [multiplayer_invitation_completion](../src/fixes/multiplayer_invitation_completion/) | Preserves a pending invitation while the local member cache is incomplete. [Invitation adapter](../src/fixes/multiplayer_invitation_completion/native_intent.cpp) |
 | `multiplayer_name_slot` | [multiplayer_name_slot](../src/fixes/multiplayer_name_slot/) | Reserves an empty public name slot during serialization. |
-| `multiplayer_mod_acquisition` | [Workshop game mod acquisition](../src/fixes/multiplayer_mod_acquisition/) | Rejects an unavailable or inactive requested Workshop game mod before local match preparation continues. |
 | `multiplayer_mod_description` | [multiplayer_mod_description](../src/fixes/multiplayer_mod_description/) | Uses the correct receive capacity and routes private mod and scenario descriptions to the appropriate consumer. |
 | `multiplayer_text_transport` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Shared send and receive adapters for marked lobby messages. Every peer in a marked game needs a compatible implementation. |
 | `multiplayer_create_pre_submit` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Separate entry point for the native create writer before SDK submission. |
@@ -95,7 +88,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 ## Dependencies and shared hook sites
 
-The table omits the shared `multiplayer_` prefix from setting names. [INI validation](../src/core/config.cpp) · [Multiplayer plugin composition](../src/fixes/multiplayer_fixes/plugin.cpp).
+The table omits the shared `multiplayer_` prefix from setting names. [INI validation](https://github.com/Serpens66/RONModBase/blob/main/src/core/config.cpp) · [Multiplayer plugin composition](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 | Setting | Required settings |
 | --- | --- |
@@ -114,7 +107,7 @@ The table omits the shared `multiplayer_` prefix from setting names. [INI valida
 ## In-game evidence
 
 - [Observed Windows lobby flows on two PCs, bootstrap, and member fixtures](Multiplayer_Test_Evidence.md#english).
-- [Mod status, Reload Assets, solo BHS, and camera zoom on Windows](Game_Build_And_Local_Mods.md#english).
+- [Camera zoom and game build](Game_Build_And_Local_Mods.md#english).
 - [Test profiles and limits, including the Proton wrapper](Validation.md#english).
 
 ---
@@ -127,8 +120,8 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 
 ## Einen Fix auswählen und übernehmen
 
-1. Den Schalter und den Quellordner unten suchen. Die [ausgelieferte INI](../config/RoNFixes.ini) aktiviert `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom`, `local_mod_startup` und `local_mod_scripts` sowie den Neustartadapter. Bei fehlenden Einträgen aktiviert der [Modulkatalog](../src/core/features.hpp) `setupwin_save_load`, `multiplayer_tick_wrap`, `farther_zoom` und `game_restart`. Die drei [Eingabefixes](Map_Input.md) sind in der ausgelieferten INI und bei fehlendem Eintrag aktiv. Alle anderen fehlenden Optionen gelten als aus.
-2. Für einen einzelnen Fix eine Kopie von [AllesAus.ini](../config/AllesAus.ini) verwenden. Darin den Fix und seine Voraussetzungen aktivieren und die Datei mit `--config` an den [Launcher](../README.md#windows-starten) übergeben. Bei Netzwerkfixes zusätzlich die unten genannten gemeinsamen Hook-Stellen prüfen.
+1. Die [mitgelieferte INI](../config/RoNFixes.ini) schaltet einzelne DLLs unter `[plugins]`. Die DLL `multiplayer_fixes` verwendet ihre Optionen unter `[fixes]`. Ausgelassene RoNFixes-Einstellungen sind deaktiviert.
+2. Verwende für einen einzelnen Fix ein separates Profil im RONModBase-Ordner. Wähle es über den [Starter](https://github.com/Serpens66/RONModBase#installieren-und-starten). Berücksichtige für Netzwerkfixes die beteiligten gemeinsamen Hook-Stellen.
 3. Für eine Portierung den zugehörigen Vertrag und die Hook-Anforderungen aus dem Quellordner zusammen lesen. Modulpfad, Hash, PE32, CodeView-GUID und Age, RVA und vollständige Instruktionsbytes, Register/Stapel, Objektbesitz, Lebensdauer und Aufräumzweige gehören zum Vertrag. Für einen anderen Build den Vertrag erneut am Original prüfen. Der [Erweiterungsvertrag](Architecture.md) beschreibt die gemeinsame Installation und Rücknahme.
 4. Ergebnisse mit Spielbuild, Schaltern und Aufrufpfad protokollieren. Ein CTest oder ein isolierter Test auf einem lokalen Binärabbild belegt seinen jeweiligen Fall. Die [Laufzeitberichte](#laufzeitnachweise) nennen die separat beobachteten Spielabläufe.
 
@@ -140,12 +133,8 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 | `setupwin_save_load` | [setupwin_save_load](../src/fixes/setupwin_save_load/) | Verschiebt den Modwechsel bis nach der Teilnehmerprüfung eines Multiplayer-Saves. Drei instrumentierte Ablehnungspfade in zwei Prozessen. [Vertrag](SetupWin_Fix_Contract.md) |
 | `farther_zoom` | [farther_zoom](../src/fixes/farther_zoom/) | Gibt die weitere Kamerastufe frei. `farther_zoom_native` und lokaler Spieltest. [Kamerazoom](Game_Build_And_Local_Mods.md#kamerazoom) |
 | `terrain_vertex_growth` | [terrain_vertex_growth](../src/fixes/terrain_vertex_growth/) | Optionale Behandlung fehlgeschlagener Terrain-Pufferzuweisungen mit erhaltenem Teilfortschritt und verzögerter Wiederholung. Standardmäßig aus. [Vertrag und Tests](../src/fixes/terrain_vertex_growth/README.md#deutsch) |
-| `local_mod_startup` | [local_mod_startup](../src/fixes/local_mod_startup/) | Liest den gespeicherten Zustand lokaler Pakete vor den ersten Menüressourcen. [Startvertrag](Game_Build_And_Local_Mods.md#modstatus-beim-start) |
-| `additive_mods` | [additive_mods](../src/fixes/additive_mods/) | Optionale Solo-Teilmods, Kombinationen und formatierte Workshop-Details. [Paketformat](Additive_Mods.md#deutsch) |
-| `local_mod_scripts` | [local_mod_scripts](../src/fixes/local_mod_scripts/) | Übergibt den tatsächlich gewählten lokalen Pfad an die separate Solo-BHS-Auswahl. [BHS-Vertrag](Game_Build_And_Local_Mods.md#separates-solo-skript) |
 | `bark_trireme_damage` | [bark_trireme_damage](../src/fixes/bark_trireme_damage/) | Behält beim frühen Nachladen das Alter der beiden Vanilla-Schiffe für die Matrixberechnung bei. [Spieltest und Matrix](../src/fixes/bark_trireme_damage/README.md#nachweis) |
 | `object_mask_damage` | [object_mask_damage](../src/fixes/object_mask_damage/) | Stellt die Schlüssel für Klassenmultiplikatoren aus `balance.xml` wieder her. [Spieltest und Matrix](../src/fixes/object_mask_damage/README.md#nachweis) |
-| `game_restart` | [game_restart](../src/fixes/game_restart/) | Verwendet die vom Launcher bereitgestellte gemeinsame Speicherzuordnung für „Reload Assets“. Der Launcher startet das Nachfolgespiel erst nach der nativen Bereinigung wieder unter demselben Bootstrap. Ist der Schalter aus, übernimmt das Spiel den Neustart selbst und der Folgeprozess läuft ohne RoNFixes. Der Exitcode allein signalisiert keinen verwalteten Neustart. [Neustartvertrag](Game_Build_And_Local_Mods.md#reload-assets-und-nachfolgeprozess) |
 | `build_shift_click`, `build_right_click_cancel`, `scale_click_drag_distance` | [input](../src/fixes/input/) | Erhält Shift-Bauklicks und den Rechtsklick-Abbruch. Skaliert die Klick- und Ziehschwellen auf der Karte. [Nativer Vertrag](Map_Input.md) |
 
 ## Multiplayer-Verträge für die Übernahme
@@ -202,7 +191,6 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 | `multiplayer_search_recovery` | [multiplayer_search_recovery](../src/fixes/multiplayer_search_recovery/) | Behält die bisherige Liste bei Konvertierungs- oder Allokationsfehlern während der Suche. |
 | `multiplayer_invitation_intent` | [multiplayer_invitation_completion](../src/fixes/multiplayer_invitation_completion/) | Behält eine ausstehende Einladung bei unvollständigem lokalen Mitgliedercache. [Einladungsadapter](../src/fixes/multiplayer_invitation_completion/native_intent.cpp) |
 | `multiplayer_name_slot` | [multiplayer_name_slot](../src/fixes/multiplayer_name_slot/) | Reserviert bei der Serialisierung einen leeren öffentlichen Namensslot. |
-| `multiplayer_mod_acquisition` | [Workshop-Spiele-Mod laden](../src/fixes/multiplayer_mod_acquisition/) | Bricht den lokalen Spielstart ab, wenn die ausgewählte Workshop-Spiele-Mod fehlt oder sich nicht aktivieren lässt. |
 | `multiplayer_mod_description` | [multiplayer_mod_description](../src/fixes/multiplayer_mod_description/) | Verwendet die richtige Empfangskapazität und leitet private Mod- und Szenariobeschreibungen an den passenden Verbraucher. |
 | `multiplayer_text_transport` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Gemeinsame Sende- und Empfangsadapter für markierte Lobby-Nachrichten. Alle Peers eines markierten Spiels brauchen eine kompatible Umsetzung. |
 | `multiplayer_create_pre_submit` | [multiplayer_text_codec](../src/fixes/multiplayer_text_codec/) | Separater Einstieg für den nativen Create-Writer vor der SDK-Übergabe. |
@@ -212,7 +200,7 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 
 ## Abhängigkeiten und gemeinsame Hook-Stellen
 
-In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplayer_` weg. [INI-Prüfung](../src/core/config.cpp) · [Zusammensetzung im Multiplayer-Plugin](../src/fixes/multiplayer_fixes/plugin.cpp).
+In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplayer_` weg. [INI-Prüfung](https://github.com/Serpens66/RONModBase/blob/main/src/core/config.cpp) · [Zusammensetzung im Multiplayer-Plugin](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 | Schalter | Erforderliche Schalter |
 | --- | --- |
@@ -231,5 +219,5 @@ In der folgenden Tabelle lassen Schalternamen das gemeinsame Präfix `multiplaye
 ## Laufzeitnachweise
 
 - [Beobachtete Windows-Lobby-Abläufe auf zwei PCs, Bootstrap und Mitglieder-Fixtures](Multiplayer_Test_Evidence.md).
-- [Modstatus, Reload Assets, Solo-BHS und Kamerazoom unter Windows](Game_Build_And_Local_Mods.md).
+- [Kamerazoom und Spielbuild](Game_Build_And_Local_Mods.md#deutsch).
 - [Prüfprofile und Grenzen inklusive Proton-Wrapper](Validation.md).

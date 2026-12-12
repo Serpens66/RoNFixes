@@ -1,5 +1,5 @@
 #include "fixes/plugin_support.hpp"
-#include "core/features.hpp"
+#include "fixes/features.hpp"
 #include "core/module.hpp"
 #include "core/platform.hpp"
 #include <algorithm>
@@ -52,7 +52,6 @@
 #include "fixes/multiplayer_creation_attempt/native.hpp"
 #include "fixes/multiplayer_creation_attempt/thread_bound.hpp"
 #include "fixes/multiplayer_start_attempt/native.hpp"
-#include "fixes/multiplayer_fingerprint/module.hpp"
 #include "fixes/multiplayer_update_completion/binding.hpp"
 #include "fixes/multiplayer_lobby_admission/binding.hpp"
 #include "fixes/multiplayer_lobby_admission/composition.hpp"
@@ -75,10 +74,6 @@ namespace rf::multiplayer_apply {
 ModuleCheck check(const BuildIdentity&);
 std::vector<HookRequest> hooks(const BuildIdentity&);
 }
-namespace rf::multiplayer_mod_acquisition {
-ModuleCheck check(const BuildIdentity&);
-std::vector<HookRequest> hooks(const BuildIdentity&);
-}
 namespace rf::multiplayer_mod_description {
 ModuleCheck check(const BuildIdentity&);
 std::vector<HookRequest> hooks(const BuildIdentity&);
@@ -93,8 +88,6 @@ constexpr std::array game_modules{
               multiplayer_pump_counter::check, multiplayer_pump_counter::hooks},
     FixModule{"multiplayer_apply", "Preserve Apply while local changes remain",
               multiplayer_apply::check, multiplayer_apply::hooks},
-    FixModule{"multiplayer_mod_acquisition", "Reject unavailable multiplayer Workshop game mods",
-              multiplayer_mod_acquisition::check, multiplayer_mod_acquisition::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
               multiplayer_mod_description::check, multiplayer_mod_description::hooks},
     FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",
@@ -102,7 +95,7 @@ constexpr std::array game_modules{
 };
 
 void append_hooks(std::vector<rf::HookRequest>& batch, std::string_view owner,
-                  std::vector<rf::HookRequest> requests, rf::FeatureSnapshot& snapshot) {
+                  std::vector<rf::HookRequest> requests, FeatureSnapshot& snapshot) {
     if (requests.empty()) return;
     snapshot.mark_active(owner);
     for (auto& request : requests) {
@@ -124,7 +117,6 @@ struct Prepared {
     LifecycleBinding lifecycle;
     multiplayer_rejoin_guard::Binding rejoin;
     multiplayer_update_completion::Binding updates;
-    multiplayer_fingerprint::Binding fingerprints;
 
     explicit Prepared(Config profile) : config(std::move(profile)), snapshot(config) {}
     Status prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIdentity& identity, Log& log);
@@ -174,18 +166,13 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
     if(config.enabled("multiplayer_ready_slot_guard") && !config.enabled("multiplayer_connection_deadline")) {
         add_game_plan("multiplayer_ready_slot_guard", rf::multiplayer_ready_slot_guard::hooks(reinterpret_cast<std::uintptr_t>(host)));
     }
-    if (rf::selects_target(config, rf::FeatureTarget::proxy)) {
+    if (selects_target(config, FeatureTarget::proxy)) {
         proxy=GetModuleHandleW(L"CrossplayProxy.dll");
         if(!proxy) { log.write("Proxy hooks refused: DLL not loaded"); return rf::Status::unsupported_build; }
         auto proxy_path=rf::module_path(proxy);
         auto proxy_identity=rf::inspect_binary(proxy_path);
         log.write("Proxy="+rf::utf8(proxy_path)+" SHA256="+proxy_identity.sha256+" GUID="+proxy_identity.guid+" age="+std::to_string(proxy_identity.age));
         if(!rf::multiplayer_diagnostics::is_proxy(proxy_identity)) return rf::Status::unsupported_build;
-        if (config.enabled("multiplayer_fingerprint")) {
-            auto requests = fingerprints.prepare(proxy, GetModuleHandleW(L"PlayFabMultiplayerWin.dll"), plugin_host);
-            append_hooks(proxy_requests, "multiplayer_fingerprint", std::move(requests), snapshot);
-            add_game_plan("multiplayer_fingerprint", fingerprints.start_hooks());
-        }
         if(config.enabled("multiplayer_start_attempt")) {
             HMODULE pinned_proxy{};
             if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -415,7 +402,7 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
     }
     if(config.enabled("multiplayer_lobby_admission"))
         rf::multiplayer_lobby_admission::compose_join_return_hooks(proxy_requests);
-    if (rf::selects_target(config, rf::FeatureTarget::net)) {
+    if (selects_target(config, FeatureTarget::net)) {
         net=GetModuleHandleW(L"CrossplayNetLib.dll");
         if(!net) { log.write("NetLib hooks refused: NetLib not loaded"); return rf::Status::unsupported_build; }
         auto net_path=rf::module_path(net);
@@ -472,7 +459,7 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             append_hooks(net_requests, "multiplayer_join_lifetime", std::move(requests), snapshot);
         }
     }
-    if (rf::selects_target(config, rf::FeatureTarget::sdk)) {
+    if (selects_target(config, FeatureTarget::sdk)) {
         auto sdk=GetModuleHandleW(L"PlayFabMultiplayerWin.dll");
         if(!sdk) { log.write("Handle uniqueness refused: PlayFab DLL not loaded"); return rf::Status::unsupported_build; }
         auto sdk_path=rf::module_path(sdk);auto sdk_identity=rf::inspect_binary(sdk_path);
@@ -562,8 +549,10 @@ std::uint32_t __stdcall prepare(const RoNFixesPluginHostV1* host) noexcept {
         if (!is_ee2024(identity)) return static_cast<std::uint32_t>(Status::unsupported_build);
         if (prepared || !services.feature_enabled) return static_cast<std::uint32_t>(Status::invalid_request);
         Config config;
-        for (auto& [id, enabled] : config.fixes)
-            enabled = services.feature_enabled(services.context, id.c_str()) != 0;
+        for (const auto& feature : features)
+            config.fixes.insert_or_assign(std::string(feature.id),
+                services.feature_enabled(services.context, feature.id.data()) != 0);
+        validate_dependencies(config);
         auto state = std::make_unique<Prepared>(std::move(config));
         Log log(services.log_path);
         const auto status = state->prepare(services, identity, log);
@@ -593,7 +582,7 @@ void __stdcall abort() noexcept { delete std::exchange(prepared, nullptr); }
 
 constexpr RoNFixesPluginV1 descriptor{
     sizeof(RoNFixesPluginV1), "multiplayer_fixes", "1.0.0", 1, nullptr, nullptr,
-    prepare, start, feature_status, abort,
+    prepare, start, feature_status, abort, declared_features.data(),
 };
 }
 }

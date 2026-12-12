@@ -34,9 +34,7 @@ void check_peer_timeout(safetyhook::Context& context) {
 }
 
 bool supported(const BuildIdentity& identity) {
-    return identity.machine == IMAGE_FILE_MACHINE_I386
-        && identity.sha256 == "d716caafa565fbe9a914ae912b981573d14e7fa19efb73d500bbd5016de6ab60"
-        && identity.guid == "51c234a4-72ac-40a1-9c6e-752f236961d7" && identity.age == 1;
+    return is_ee2024_net(identity);
 }
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {

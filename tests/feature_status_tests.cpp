@@ -1,4 +1,4 @@
-#include "core/features.hpp"
+#include "fixes/features.hpp"
 #include <filesystem>
 #include <initializer_list>
 #include <iostream>
@@ -10,18 +10,20 @@ static void check(bool passed, std::string_view message) {
     if (!passed) throw std::runtime_error(std::string(message));
 }
 
+namespace fixes = rf::multiplayer_fixes;
+
 static void check_enabled(const rf::Config& config, std::initializer_list<std::string_view> expected,
                           std::string_view profile) {
-    for (const auto& [id, enabled] : config.fixes) {
-        const bool required = std::ranges::find(expected, id) != expected.end();
-        if (enabled != required) throw std::runtime_error(std::string(profile) + ": unexpected " + id);
+    for (const auto& feature : fixes::features) {
+        const bool required = std::ranges::find(expected, feature.id) != expected.end();
+        if (config.enabled(feature.id) != required)
+            throw std::runtime_error(std::string(profile) + ": unexpected " + std::string(feature.id));
     }
-    for (auto id : expected) check(config.enabled(id), id);
 }
 
 static void check_missing_dependency(std::string_view config, std::string_view message) {
     try {
-        rf::parse_config(config);
+        fixes::validate_dependencies(rf::parse_config(config));
     } catch (const std::runtime_error& error) {
         check(error.what() == message, error.what());
         return;
@@ -30,44 +32,34 @@ static void check_missing_dependency(std::string_view config, std::string_view m
 }
 
 static void check_profiles(const std::filesystem::path& profiles) {
-    const auto neutral = rf::parse_config("[plugins]\nexample=true\n[host]\nfix_defaults=false\n");
-    check_enabled(neutral, {}, "neutral plugin host");
-    check_enabled(rf::load_config(profiles / "Modding.ini"), {}, "shipped neutral profile");
-    check(neutral.plugins.at("example"), "Neutral host dropped a selected plugin");
-    check_enabled(rf::parse_config("[fixes]\nmod_observation=true\n[host]\nfix_defaults=false\n"),
-                  {"mod_observation"}, "neutral host with explicit observation");
-    check_missing_dependency("[host]\nfix_defaults=false\n[fixes]\nmultiplayer_rejoin_guard=true",
-                             "multiplayer_rejoin_guard requires multiplayer_lifecycle");
-    check_enabled(rf::parse_config(""), {"setupwin_save_load", "multiplayer_tick_wrap", "farther_zoom",
-                  "game_restart", "build_shift_click", "build_right_click_cancel",
-                  "scale_click_drag_distance"}, "empty legacy profile");
-    check_enabled(rf::parse_config("[fixes]\nsetupwin_save_load=false\n"),
-                  {"multiplayer_tick_wrap", "farther_zoom", "game_restart", "build_shift_click",
-                   "build_right_click_cancel", "scale_click_drag_distance"}, "partial legacy profile");
-    check_enabled(rf::load_config(profiles / "RoNFixes.ini"), {"setupwin_save_load", "multiplayer_tick_wrap",
-                  "farther_zoom", "local_mod_startup", "local_mod_scripts", "game_restart",
-                  "build_shift_click", "build_right_click_cancel", "scale_click_drag_distance",
-                  "multiplayer_fingerprint"}, "standard");
-    const auto off = rf::load_config(profiles / "AllesAus.ini");
-    check_enabled(off, {}, "all-off");
-    const rf::FeatureSnapshot disabled(off);
-    for (const auto& feature : rf::features) check(disabled.status(feature.id) == RF_FEATURE_OFF, feature.id);
-    check(!rf::selects_target(off, rf::FeatureTarget::net) && !rf::selects_target(off, rf::FeatureTarget::proxy),
-          "All-off profile selected native dependencies");
+    const auto off = rf::parse_config("");
+    check_enabled(off, {}, "base profile without RoNFixes settings");
+    const fixes::FeatureSnapshot disabled(off);
+    for (const auto& feature : fixes::features) check(disabled.status(feature.id) == RF_FEATURE_OFF, feature.id);
+    check(!fixes::selects_target(off, fixes::FeatureTarget::net) && !fixes::selects_target(off, fixes::FeatureTarget::proxy),
+          "Disabled multiplayer features selected native dependencies");
 
-    check_enabled(rf::load_config(profiles / "MultiplayerDiagnostics.ini"),
-                  {"multiplayer_diagnostics", "multiplayer_tick_wrap", "farther_zoom", "game_restart"},
-                  "multiplayer diagnostics");
-    check_enabled(rf::load_config(profiles / "MultiplayerValidation.ini"),
-                  {"multiplayer_diagnostics", "multiplayer_tick_wrap", "farther_zoom", "game_restart",
-                   "multiplayer_apply", "multiplayer_member_batch", "multiplayer_member_removed",
-                   "multiplayer_context_retention", "multiplayer_lifecycle", "multiplayer_create_error",
-                   "multiplayer_session_failure", "multiplayer_owner_guard", "multiplayer_start_attempt"},
-                  "multiplayer validation");
+    const auto standard = rf::load_config(profiles / "RoNFixes.ini");
+    check_enabled(standard, {"multiplayer_tick_wrap"}, "standard");
+    for (const auto* plugin : {"setupwin_save_load", "farther_zoom", "build_shift_click",
+                              "build_right_click_cancel", "scale_click_drag_distance", "multiplayer_fixes"})
+        check(standard.plugins.at(plugin), plugin);
+
+    const auto diagnostics = rf::load_config(profiles / "MultiplayerDiagnostics.ini");
+    check(diagnostics.plugins.at("multiplayer_fixes"), "Diagnostics profile must load the consumer");
+    check_enabled(diagnostics, {"multiplayer_diagnostics", "multiplayer_tick_wrap"}, "multiplayer diagnostics");
+    const auto validation = rf::load_config(profiles / "MultiplayerValidation.ini");
+    fixes::validate_dependencies(validation);
+    check_enabled(validation, {"multiplayer_diagnostics", "multiplayer_tick_wrap", "multiplayer_apply", "multiplayer_member_batch",
+                  "multiplayer_member_removed", "multiplayer_context_retention", "multiplayer_lifecycle",
+                  "multiplayer_create_error", "multiplayer_session_failure", "multiplayer_owner_guard",
+                  "multiplayer_start_attempt"}, "multiplayer validation");
+
     const auto release = rf::load_config(profiles / "MultiplayerRelease.ini");
-    check(std::ranges::count_if(release.fixes, [](const auto& entry) { return entry.second; }) == 50
+    fixes::validate_dependencies(release);
+    check(std::ranges::count_if(fixes::features, [&](const auto& feature) { return release.enabled(feature.id); }) == 48
           && release.enabled("multiplayer_text_transport") && release.enabled("game_restart")
-          && !release.enabled("setupwin_save_load"), "Multiplayer release profile");
+          && !release.plugins.at("setupwin_save_load"), "Multiplayer release profile");
 }
 
 static void check_statuses() {
@@ -84,7 +76,7 @@ static void check_statuses() {
             + "multiplayer_search_recovery=true\n"
             + "multiplayer_event_batch=true\n"
             + "multiplayer_callback_lifetime=true\n");
-        rf::FeatureSnapshot snapshot(config);
+        fixes::FeatureSnapshot snapshot(config);
         snapshot.apply_bundles();
         const std::uint32_t initial_status = config.enabled("multiplayer_search_failure") ? RF_FEATURE_UNAVAILABLE : RF_FEATURE_OFF;
         check(snapshot.status("multiplayer_search_failure") == initial_status, "An inactive bundle reported support");
@@ -97,7 +89,7 @@ static void check_statuses() {
         check(snapshot.status("no_such_feature") == RF_FEATURE_UNKNOWN, "Unknown feature status");
     }
 
-    rf::FeatureSnapshot standalone(rf::parse_config("[fixes]\nmultiplayer_search_failure=true"));
+    fixes::FeatureSnapshot standalone(rf::parse_config("[fixes]\nmultiplayer_search_failure=true"));
     standalone.mark_active("multiplayer_search_failure");
     standalone.apply_bundles();
     check(standalone.status("multiplayer_search_failure") == RF_FEATURE_ACTIVE, "Installed standalone status");

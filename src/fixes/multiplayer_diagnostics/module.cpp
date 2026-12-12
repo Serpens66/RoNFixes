@@ -289,8 +289,7 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 
 namespace rf::multiplayer_diagnostics {
 bool is_proxy(const BuildIdentity& identity) {
-    return identity.sha256=="ec7a6c18f03c6d7463fc3d36b7f663ec23c1477225d46b202b29756ef7554abc"
-        && identity.guid=="d36f6bf3-9aa0-4388-895e-f3e8f776e191" && identity.age==1 && identity.machine==IMAGE_FILE_MACHINE_I386;
+    return is_ee2024_proxy(identity);
 }
 std::vector<HookRequest> proxy_hooks() {
     return {
