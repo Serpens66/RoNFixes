@@ -16,7 +16,7 @@ if(RONMODBASE_SOURCE_DIR)
 else()
   include(FetchContent)
   FetchContent_Declare(ronmodbase GIT_REPOSITORY https://github.com/Serpens66/RONModBase.git
-    GIT_TAG 928cb9d18a7289e75b03b553dc9e966cfc96784d EXCLUDE_FROM_ALL)
+    GIT_TAG bd1faa7257dd651d338bb39e7f90cac688525c82 EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(ronmodbase)
   set(RONMODBASE_SOURCE_DIR "${ronmodbase_SOURCE_DIR}")
 endif()
