@@ -43,6 +43,7 @@
 #include "fixes/multiplayer_departure_identity/module.hpp"
 #include "fixes/multiplayer_timeout_identity/module.hpp"
 #include "fixes/multiplayer_tick_wrap/module.hpp"
+#include "fixes/multiplayer_offline_check/module.hpp"
 #include "fixes/multiplayer_cache_replay/module.hpp"
 #include "fixes/multiplayer_cache_session_reset/module.hpp"
 #include "fixes/multiplayer_endpoint_identity/module.hpp"
@@ -412,6 +413,7 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             || (config.enabled("multiplayer_departure_identity") && !rf::multiplayer_departure_identity::supported(net_identity))
             || (config.enabled("multiplayer_timeout_identity") && !rf::multiplayer_timeout_identity::supported(net_identity))
             || (config.enabled("multiplayer_tick_wrap") && !rf::multiplayer_tick_wrap::supported(net_identity))
+            || (config.enabled("multiplayer_offline_check") && !rf::multiplayer_offline_check::supported(net_identity))
             || (config.enabled("multiplayer_cache_replay") && !rf::multiplayer_cache_replay::supported(net_identity))
             || (config.enabled("multiplayer_cache_session_reset") && !rf::multiplayer_cache_session_reset::supported(net_identity))
             || (config.enabled("multiplayer_host_roles") && (!rf::multiplayer_host_roles::supported_net(net_identity) || !rf::multiplayer_host_roles::supported_rise(identity)))
@@ -434,6 +436,11 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
         if(config.enabled("multiplayer_tick_wrap")) {
             auto requests=rf::multiplayer_tick_wrap::hooks_at(reinterpret_cast<std::uintptr_t>(net));
             append_hooks(net_requests, "multiplayer_tick_wrap", std::move(requests), snapshot);
+        }
+        // Separate site in the same check_pulse; composes with the two tick_wrap hooks.
+        if(config.enabled("multiplayer_offline_check")) {
+            auto requests=rf::multiplayer_offline_check::hooks_at(reinterpret_cast<std::uintptr_t>(net));
+            append_hooks(net_requests, "multiplayer_offline_check", std::move(requests), snapshot);
         }
         if(config.enabled("multiplayer_timeout_identity")) {
             auto requests=rf::multiplayer_timeout_identity::hooks_at(reinterpret_cast<std::uintptr_t>(net));
@@ -524,6 +531,7 @@ void Prepared::log_active(Log& log) const {
     if(config.enabled("multiplayer_session_failure")) log.write("multiplayer_session_failure: active");
     if(config.enabled("multiplayer_context_retention")) log.write("multiplayer_context_retention: active; timed-out context addresses reserved until process exit");
     if(config.enabled("multiplayer_tick_wrap")) log.write("multiplayer_tick_wrap: active; wrap-safe pulse and timeout comparisons");
+    if(config.enabled("multiplayer_offline_check")) log.write("multiplayer_offline_check: active; remote pulses since check start count as connectivity besides WinINet");
     if(config.enabled("multiplayer_host_roles")) {
         log.write("multiplayer_host_roles: active; owner publication and native player/system roles reconciled");
         log.write("multiplayer_staging_join_owner: active; staging guest with local owner follows native failed join");

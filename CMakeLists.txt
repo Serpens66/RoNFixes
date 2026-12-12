@@ -106,6 +106,7 @@ target_sources(ronfixes_plugin_multiplayer_fixes PRIVATE
   src/fixes/multiplayer_cache_replay/module.cpp
   src/fixes/multiplayer_timeout_identity/module.cpp
   src/fixes/multiplayer_tick_wrap/module.cpp
+  src/fixes/multiplayer_offline_check/module.cpp
   src/fixes/multiplayer_departure_identity/module.cpp
   src/fixes/multiplayer_endpoint_identity/module.cpp
   src/fixes/multiplayer_capacity/module.cpp
@@ -272,6 +273,13 @@ if(BUILD_TESTING)
     target_link_options(RoNFixesLogFormatterContractTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
     add_test(NAME multiplayer_log_formatter_contract COMMAND RoNFixesLogFormatterContractTests "${RONFIXES_GAME_DIR}/CrossplayNetLib.dll")
     set_tests_properties(multiplayer_log_formatter_contract PROPERTIES LABELS "game")
+    add_executable(RoNFixesOfflineCheckTests tests/offline_check_tests.cpp src/fixes/multiplayer_offline_check/module.cpp src/fixes/multiplayer_tick_wrap/module.cpp)
+    target_sources(RoNFixesOfflineCheckTests PRIVATE "${RONMODBASE_SOURCE_DIR}/src/hooks/manager.cpp")
+    target_compile_definitions(RoNFixesOfflineCheckTests PRIVATE RONFIXES_TESTING=1)
+    target_link_libraries(RoNFixesOfflineCheckTests PRIVATE RONModBase::SDK)
+    target_link_options(RoNFixesOfflineCheckTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+    add_test(NAME multiplayer_offline_check COMMAND RoNFixesOfflineCheckTests "${RONFIXES_GAME_DIR}/CrossplayNetLib.dll")
+    set_tests_properties(multiplayer_offline_check PROPERTIES LABELS "game")
     # Isolated candidate integration; not registered in the production runtime.
     # Native hook candidate: intentionally not yet linked into the production DLL/runtime.
     add_executable(RoNFixesSearchRecoveryNumericTests tests/search_recovery_numeric_tests.cpp src/fixes/multiplayer_search_recovery/module.cpp src/fixes/multiplayer_search_failure/module.cpp)
