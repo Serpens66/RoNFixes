@@ -52,15 +52,25 @@ void select_recovery_donor(safetyhook::Context& context) {
     // Never hand a null player to NetPlayer::get_name (the native crash); fall back to the local player.
     const bool local_fallback = !donor;
     if (!donor) donor = read_u32(netsys + 0x28);
+    // Mirror select_donor: a vote happens only with a live slot player that sent a checksum.
+    bool voted = false;
+    for (std::uint32_t s = 0; s < max_players && !voted; ++s)
+        voted = input.checksums[s] != 0 && input.slot_players[s] &&
+                std::ranges::find(input.live, input.slot_players[s]) != input.live.end();
     const char* source = local_fallback ? "local player fallback"
-                       : donor == reinterpret_cast<std::uintptr_t>(input.host) ? "host" : "slot vote";
+                       : voted ? "slot vote"
+                       : donor == reinterpret_cast<std::uintptr_t>(input.host) ? "host" : "slot fallback";
     int donor_slot = -1;
     for (std::uint32_t s = 0; s < max_players; ++s)
         if (reinterpret_cast<std::uintptr_t>(input.slot_players[s]) == donor) { donor_slot = static_cast<int>(s); break; }
     const auto& c = input.checksums;
-    multiplayer_event_log::write(donor_log, "multiplayer_oos_donor",
-        "recovery donor slot=%d (%s), net players=%d, checksums %08x %08x %08x %08x %08x %08x %08x %08x",
-        donor_slot, source, num_players, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
+    if (num_players > 2)
+        multiplayer_event_log::write(donor_log, "multiplayer_oos_donor",
+            "recovery donor slot=%d (%s), net players=%d, checksums %08x %08x %08x %08x %08x %08x %08x %08x",
+            donor_slot, source, num_players, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
+    else   // native rule for up to two players: checksums are not used
+        multiplayer_event_log::write(donor_log, "multiplayer_oos_donor", "recovery donor slot=%d (%s), net players=%d",
+                                     donor_slot, source, num_players);
     context.esi = donor;
     context.eip = image_base + continuation_rva;
 }

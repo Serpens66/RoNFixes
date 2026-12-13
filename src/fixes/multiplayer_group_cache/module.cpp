@@ -56,7 +56,8 @@ int __fastcall add_group(void* package, void*, void* group) {
             std::memcmp(after.objects, before.objects, group_bytes) || std::memcmp(after.uids, before.uids, group_bytes)) {
             copy_in(before);
             multiplayer_event_log::write(cache_log, "multiplayer_group_cache",
-                                         "add_group added nothing; restored the sent group cache (%u units)", after.num);
+                                         "add_group added nothing; restored the sent group cache (%u units) instead of the unsent group (%u units)",
+                                         before.num, after.num);
         }
     }
     return added;

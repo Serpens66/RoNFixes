@@ -26,7 +26,11 @@ std::uintptr_t image_base;
 struct Copy { std::uint32_t stamp; std::uint16_t size; std::vector<std::uint8_t> payload; };
 std::unordered_map<std::uintptr_t, Copy> copies;
 alignas(16) std::uint8_t working[package_bytes];
-multiplayer_event_log::Budget resend_log{64};
+multiplayer_event_log::Budget resend_log{16};
+// One line per resend burst (one dropped player's FIFO): every line is flushed to disk on the game thread
+// while the other peers wait at the SyncPoint, so a line per package would add avoidable latency.
+std::uint32_t burst_slot = 0xffffffffu;
+std::uint64_t burst_tick;
 
 std::uint32_t u32(const std::uint8_t* p, std::size_t o) { std::uint32_t v; std::memcpy(&v, p + o, 4); return v; }
 std::uint16_t size_of(const std::uint8_t* p) {
@@ -77,10 +81,18 @@ void on_resend_send(safetyhook::Context& context) {
     const char* source = "";
     const auto sent = prepare(package, key, &source);
     context.ecx = reinterpret_cast<std::uintptr_t>(sent);
+    if (sent == package) return;   // native bytes: nothing changed, nothing to report
+    const auto slot = u32(package, 4);
+    const auto now = GetTickCount64();
+    const bool new_burst = slot != burst_slot || now - burst_tick > 2000;
+    burst_slot = slot;
+    burst_tick = now;
+    if (!new_burst) return;
     std::uint16_t size;
     std::memcpy(&size, sent + 0x10, 2);
-    multiplayer_event_log::write(resend_log, "multiplayer_drop_resend", "resend stamp=%u slot=%u size=%u from %s",
-                                 u32(package, 0), u32(package, 4), size, source);
+    multiplayer_event_log::write(resend_log, "multiplayer_drop_resend",
+                                 "resending slot %u with original payloads; first stamp=%u size=%u from %s",
+                                 slot, u32(package, 0), size, source);
 }
 }
 
@@ -110,6 +122,7 @@ std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
     copies.clear();
     resend_log.reset();
+    burst_slot = 0xffffffffu;
     return {
         {"drop_resend_remember", process_all_rva, {0x53, 0x8b, 0xdc, 0x83, 0xec, 0x08}, HookKind::mid_hook,
          reinterpret_cast<void*>(on_process_all)},

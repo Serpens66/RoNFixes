@@ -27,7 +27,8 @@ std::uint32_t start_tick() {
 std::uint32_t now_tick() { return static_cast<std::uint32_t>(timeGetTime()); }
 
 // Logs only when the native comparisons ("now > start + 90000" or "start + 90000 - now == 0", both in
-// 32-bit arithmetic) would decide otherwise, which happens only around the timeGetTime rollover.
+// 32-bit arithmetic) would decide otherwise, which happens only around the timeGetTime rollover. Native
+// code reads timeGetTime once per comparison; one reading here can differ only at the exact millisecond.
 bool decide(const char* site, std::uint32_t now, std::uint32_t start) {
     const bool fixed = expired(now, start);
     const std::uint32_t end = start + vote_ms;

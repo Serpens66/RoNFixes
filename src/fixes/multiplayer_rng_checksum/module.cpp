@@ -12,7 +12,8 @@ namespace rf::multiplayer_rng_checksum {
 namespace {
 constexpr std::uint32_t random_pointer_rva = 0x806184;   // game_random, random_seed at +0
 std::uintptr_t image_base;
-// One line for the first mixed turn only; a line per turn would flood the log.
+// One line for the first mixed turn since the game was started (budgets last for the process);
+// a line per turn would flood the log.
 multiplayer_event_log::Budget mix_log{1, false};
 
 std::uint32_t read_u32(std::uintptr_t a) { std::uint32_t v; std::memcpy(&v, reinterpret_cast<const void*>(a), 4); return v; }
@@ -24,7 +25,7 @@ void mix_rng(safetyhook::Context& context) {
     const auto total_address = context.ebp - 0x33;
     const auto total = combined_total(read_u32(total_address), read_u32(random));
     std::memcpy(reinterpret_cast<void*>(total_address), &total, 4);
-    multiplayer_event_log::write(mix_log, "multiplayer_rng_checksum", "first turn checksum with the RNG state mixed in");
+    multiplayer_event_log::write(mix_log, "multiplayer_rng_checksum", "first turn checksum with the RNG state mixed in since game start");
 }
 }
 

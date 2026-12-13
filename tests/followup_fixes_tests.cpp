@@ -85,6 +85,7 @@ void install_and_remove(const std::vector<byte>& layout, Install hooks_at, const
     std::memcpy(copy, layout.data(), layout.size());
     // Load away from the preferred base, as ASLR does in the game: absolute operands change.
     test_image::relocate(copy);
+    check(reinterpret_cast<std::uintptr_t>(copy) != 0x400000 && reinterpret_cast<std::uintptr_t>(copy) != 0x10000000, "copy away from the preferred base");
     rf::HookManager manager(copy, layout.size());
     const auto hooks = hooks_at(reinterpret_cast<std::uintptr_t>(copy));
     manager.install(name, hooks);

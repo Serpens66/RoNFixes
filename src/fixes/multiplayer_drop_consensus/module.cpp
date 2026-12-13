@@ -68,18 +68,22 @@ void apply_decision(safetyhook::Context& context) {
     if (option < 0) return;
     const auto count = static_cast<std::int32_t>(read_u32(image_base + drop_count_rva));
     const auto data = read_u32(image_base + drop_data_rva);
-    int entries = 0, previous = -1;
+    // Native process_drop_decision appends one DropPacket per received decision, so the first matching
+    // entry carries the option of the first decision this PC received (its native choice).
+    int entries = 0, first = -1, changed = 0;
     for (std::int32_t i = 0; i < count; ++i) {
         const auto entry = data + 12u * static_cast<std::uint32_t>(i);
         if (read_u32(entry) != context.esi) continue;
-        previous = static_cast<int>(read_u32(entry + 8));
+        const auto old = static_cast<int>(read_u32(entry + 8));
+        if (first < 0) first = old;
+        changed += old != option;
         std::memcpy(reinterpret_cast<void*>(entry + 8), &option, 4);
         ++entries;
     }
-    if (entries)
+    if (changed)
         multiplayer_event_log::write(decision_log, "multiplayer_drop_decision",
-                                     "drop of slot %u: option %d from %zu decisions (first received option %d)",
-                                     context.esi, option, received_count, previous);
+                                     "drop of slot %u: option %d from %zu decisions replaces %d of %d entries (first received option %d)",
+                                     context.esi, option, received_count, changed, entries, first);
 }
 
 void end_round(safetyhook::Context&) {

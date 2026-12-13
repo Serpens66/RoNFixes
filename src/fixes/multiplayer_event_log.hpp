@@ -49,6 +49,7 @@ inline void write(Budget& budget, const char* site, const char* format, ...) noe
     char line[384];
     int used = std::snprintf(line, sizeof line, "%s: ", site);
     if (used < 0) used = 0;
+    if (used > static_cast<int>(sizeof line) - 1) used = static_cast<int>(sizeof line) - 1;   // overlong site name
     if (state == 1) {
         std::snprintf(line + used, sizeof line - used, "further events suppressed");
     } else {

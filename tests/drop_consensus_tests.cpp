@@ -110,6 +110,7 @@ void binary(const std::filesystem::path& exe) {
     std::memcpy(copy, x, layout.size());
     // Load away from the preferred base, as ASLR does in the game: absolute operands change.
     test_image::relocate(copy);
+    check(!bytes(copy, 0x559cf7, {0x8b, 0x0d, 0x1c, 0xe4, 0xea, 0x00}), "copy relocated away from 0x400000");
     rf::HookManager manager(copy, layout.size());
     const auto decision = dc::decision_hooks_at(reinterpret_cast<std::uintptr_t>(copy));
     const auto quorum = dc::quorum_hooks_at(reinterpret_cast<std::uintptr_t>(copy));
