@@ -10,13 +10,11 @@ The standard profile enables fixes for rapid Shift-click placement, right-click 
 
 ## Install and start
 
-1. Set up [RONModBase](https://github.com/Serpens66/RONModBase#install-and-start) and check that it finds your game.
-2. Extract the [RoNFixes add-on](https://github.com/Serpens66/RoNFixes/releases) into the same RONModBase folder. If the releases page has no RONModBase add-on archive for your platform, [build the add-on from source](docs/Build_and_Packaging.md). Keep the top-level `RoNFixes.ini` and the merged `plugins` directory in that folder.
-3. Start Steam and sign in. On Windows run **Start-RoNFixes.cmd**. On Linux with the RONModBase Proton package run **Start-RoNFixes**. Use **Start-RONModBase** (with `.cmd` on Windows) to start without RoNFixes.
+1. Install a release of [RONModBase](https://github.com/Serpens66/RONModBase#install-and-start) that includes the Mod Manager.
+2. Download the [RoNFixes ZIP](https://github.com/Serpens66/RoNFixes/releases) for Windows or Linux with Proton. In the manager, click **Open patch mods folder** and extract the ZIP there. The result should contain a folder named `serp.ronfixes` directly inside `patch-mods`. You can also [build the ZIP from source](docs/Build_and_Packaging.md).
+3. Refresh the list, enable **RoNFixes** and click **Play**. Use the same RONModBase starter next time. Disable RoNFixes in the manager to play with the base only.
 
-The local archive works with the RoNFixes profile. If using a Workshop edition, start with the RONModBase profile and approve the subscribed version when prompted. [Workshop setup](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md).
-
-The shipped `RoNFixes.ini` enables every fix and player feature; diagnostic tools stay off. Required multiplayer switches must match on all players, otherwise RONModBase blocks the start. Change standalone plugin settings under `[plugins]` in `RoNFixes.ini` and the components of `multiplayer_fixes` under `[fixes]`. Restart to apply a changed profile. [Build and packaging](docs/Build_and_Packaging.md).
+The package enables its fixes and player features by default. Diagnostic tools stay off. Required multiplayer settings must match across players. If you have an older profile or want to change individual fixes, see the [migration and settings guide](https://github.com/Serpens66/RONModBase/blob/main/docs/Portable_Release.md#use-an-older-profile). The manager also handles the [Workshop edition](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md).
 
 RoNFixes is released under the [MIT License](LICENSE). Its [dependencies](third_party/Versions.md) retain their licenses.
 
@@ -45,13 +43,11 @@ Das Standardprofil korrigiert schnelle Shift-Klicks beim Bauen, den Abbruch per 
 
 ## Installieren und starten
 
-1. Richte [RONModBase](https://github.com/Serpens66/RONModBase#installieren-und-starten) ein und prüfe, ob die Basis dein Spiel findet.
-2. Entpacke das [RoNFixes-Zusatzpaket](https://github.com/Serpens66/RoNFixes/releases) in denselben RONModBase-Ordner. Falls auf der Release-Seite kein RONModBase-Zusatzpaket für deine Plattform liegt, [baue es aus dem Quellcode](docs/Build_and_Packaging.md#deutsch). Die `RoNFixes.ini` liegt dort direkt neben dem zusammengeführten Ordner `plugins`.
-3. Öffne Steam und melde dich an. Öffne unter Windows **Start-RoNFixes.cmd**, mit dem Linux-Proton-Paket der Basis **Start-RoNFixes**. Mit **Start-RONModBase** (unter Windows mit `.cmd`) startest du ohne RoNFixes.
+1. Installiere eine [RONModBase-Version](https://github.com/Serpens66/RONModBase#installieren-und-starten) mit Mod-Manager.
+2. Lade das [RoNFixes-ZIP](https://github.com/Serpens66/RoNFixes/releases) für Windows oder Linux mit Proton herunter. Klicke im Manager auf **Patch-Mods-Ordner öffnen** und entpacke das ZIP dort. Der Ordner `serp.ronfixes` liegt anschließend direkt in `patch-mods`. Du kannst das ZIP auch [aus dem Quellcode bauen](docs/Build_and_Packaging.md#deutsch).
+3. Aktualisiere die Liste, aktiviere **RoNFixes** und klicke auf **Spielen**. Verwende beim nächsten Mal denselben RONModBase-Starter. Deaktiviere RoNFixes im Manager, um nur mit der Basis zu spielen.
 
-Das lokale Archiv verwendest du mit dem RoNFixes-Profil. Für eine Workshop-Ausgabe startest du mit dem RONModBase-Profil und gibst die abonnierten Dateien beim ersten Start frei. [Workshop-Einrichtung](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md#deutsch).
-
-Die mitgelieferte `RoNFixes.ini` schaltet alle Fixes und Spielerfunktionen ein; Diagnosewerkzeuge bleiben aus. Pflichtschalter für den Mehrspieler müssen bei allen Spielern gleich sein, sonst sperrt RONModBase den Start. Einzelne Plugins schaltest du in der `RoNFixes.ini` unter `[plugins]`. Die Komponenten von `multiplayer_fixes` wählst du unter `[fixes]`. Änderungen werden beim nächsten Start aktiv. [Bauen und paketieren](docs/Build_and_Packaging.md#deutsch).
+Spielfixes und Spielerfunktionen sind im Paket voreingestellt. Diagnosewerkzeuge bleiben aus. Pflichtschalter für den Mehrspieler müssen bei allen Spielern übereinstimmen. Der [Leitfaden](https://github.com/Serpens66/RONModBase/blob/main/docs/Portable_Release.md#ein-älteres-profil-weiterverwenden) beschreibt den Umstieg von alten Profilen und Einstellungen für einzelne Fixes. Der Manager unterstützt auch die [Workshop-Ausgabe](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md#deutsch).
 
 RoNFixes steht unter der [MIT-Lizenz](LICENSE). Die [Abhängigkeiten](third_party/Versions.md#deutsch) behalten ihre Lizenzen.
 

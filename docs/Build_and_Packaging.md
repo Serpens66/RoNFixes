@@ -14,7 +14,7 @@ cmake --install build/windows-x86 --config RelWithDebInfo --prefix out/add-on
 python scripts/package_release.py --install-directory out/add-on --version 0.2.0 --output out/release
 ~~~
 
-The add-on staging directory contains profiles, plugin DLLs, starters, documentation and licenses. Extract the generated add-on archive into a separate RONModBase installation to run it. The same Win32 DLLs work with the RONModBase Windows and Proton starters. [Test profiles](Validation.md#test-profiles).
+The staging directory contains the profiles, plugin DLLs, documentation and licenses. The packager creates one ZIP for Windows and Proton. Extract it under `patch-mods` in a RONModBase installation and enable it in the Mod Manager. [Test profiles](Validation.md#test-profiles).
 
 To stage the loose Workshop payload from the same build, use `--workshop-dir` in place of `--output`.
 
@@ -40,6 +40,6 @@ cmake --install build/windows-x86 --config RelWithDebInfo --prefix out/add-on
 python scripts/package_release.py --install-directory out/add-on --version 0.2.0 --output out/release
 ~~~
 
-Das Ausgabeverzeichnis enthält Profile, Plugin-DLLs, Starter, Dokumentation und Lizenzen. Entpacke das fertige Zusatzarchiv zum Starten in eine RONModBase-Installation. Die Win32-DLLs sind für den Windows- und den Proton-Starter der Basis dieselben. [Testprofile](Validation.md#testprofile).
+Das Staging-Verzeichnis enthält Profile, Plugin-DLLs, Dokumentation und Lizenzen. Das Werkzeug erzeugt ein ZIP für Windows und Proton. Entpacke es dort in `patch-mods` und aktiviere es im Mod-Manager. [Testprofile](Validation.md#testprofile).
 
 Für den Workshop-Paketordner verwende `--workshop-dir out/workshop` anstelle von `--output out/release`. Das Werkzeug erzeugt das Manifest aus dem RoNFixes-Standardprofil und kopiert die DLLs und Lizenzen. Wie du den Ordner hochlädst und testest, steht im [Workshop-Leitfaden](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md#native-pakete-erstellen). Abonnenten starten mit dem RONModBase-Profil.

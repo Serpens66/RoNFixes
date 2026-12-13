@@ -864,7 +864,6 @@ endif()
 install(TARGETS ${ronfixes_plugin_targets} RUNTIME DESTINATION plugins)
 install(FILES config/RoNFixes.ini config/MultiplayerDiagnostics.ini
   config/MultiplayerValidation.ini config/MultiplayerRelease.ini DESTINATION .)
-install(FILES scripts/windows/Start-RoNFixes.cmd scripts/proton/Start-RoNFixes DESTINATION .)
 install(FILES README.md DESTINATION docs/RoNFixes)
 install(DIRECTORY docs/ DESTINATION docs/RoNFixes)
 install(FILES LICENSE DESTINATION licenses RENAME RoNFixes-LICENSE.txt)
