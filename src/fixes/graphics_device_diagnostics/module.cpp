@@ -196,18 +196,18 @@ void route_call(safetyhook::Context& context) noexcept {
     }();
     context.*TableRegister = reinterpret_cast<std::uintptr_t>(table.data());
 }
-void bind_graphics(safetyhook::Context& context) noexcept {
-    const auto graphics = reinterpret_cast<HMODULE>(context.eax);
+void bind_graphics(HMODULE graphics, bool identity_prevalidated) noexcept {
     if (!graphics || hooked_graphics || !install_hooks) return;
     try {
-        const auto path = std::filesystem::path(module_path(graphics));
-        const auto identity = inspect_binary(path);
-        runtime_event("Graphics=" + utf8(path.wstring()) + " SHA256=" + identity.sha256 +
-            " GUID=" + identity.guid + " age=" + std::to_string(identity.age));
-        if (!supported(identity)) {
-            runtime_event("graphics_device_diagnostics: unsupported renderer identity");
-            binding_status.store(RF_FEATURE_UNAVAILABLE, std::memory_order_release);
-            return;
+        if (!identity_prevalidated) {
+            const auto path = std::filesystem::path(module_path(graphics));
+            const auto identity = inspect_binary(path);
+            runtime_event("Graphics=" + utf8(path.wstring()) + " SHA256=" + identity.sha256 +
+                " GUID=" + identity.guid + " age=" + std::to_string(identity.age));
+            if (!supported(identity)) {
+                renderer_loaded(graphics, false);
+                return;
+            }
         }
 
         const auto hooks = requests();
@@ -233,8 +233,27 @@ void bind_graphics(safetyhook::Context& context) noexcept {
     }
 }
 
-void before_graphics_unload(safetyhook::Context& context) noexcept {
-    if (!hooked_graphics || reinterpret_cast<HMODULE>(context.eax) != hooked_graphics) return;
+void on_legacy_loaded(safetyhook::Context& context) noexcept {
+    bind_graphics(reinterpret_cast<HMODULE>(context.eax), false);
+}
+
+void on_legacy_closing(safetyhook::Context& context) noexcept {
+    renderer_closing(reinterpret_cast<void*>(context.eax));
+}
+}
+
+void renderer_loaded(void* module, bool identity_supported) noexcept {
+    if (!module) return;
+    if (identity_supported) {
+        bind_graphics(static_cast<HMODULE>(module), true);
+        return;
+    }
+    runtime_event("graphics_device_diagnostics: unsupported renderer identity");
+    binding_status.store(RF_FEATURE_UNAVAILABLE, std::memory_order_release);
+}
+
+void renderer_closing(void* module) noexcept {
+    if (!hooked_graphics || module != hooked_graphics) return;
     const auto graphics = hooked_graphics;
     hooked_graphics = nullptr;
     binding_status.store(RF_FEATURE_NOT_READY, std::memory_order_release);
@@ -252,7 +271,6 @@ void before_graphics_unload(safetyhook::Context& context) noexcept {
         runtime_event("graphics_device_diagnostics: renderer hook removal failed before native unload");
         binding_status.store(RF_FEATURE_UNAVAILABLE, std::memory_order_release);
     }
-}
 }
 
 bool supported(const BuildIdentity& identity) noexcept {
@@ -290,9 +308,9 @@ std::vector<HookRequest> loader_requests(std::uintptr_t executable) {
     std::memcpy(closing.data() + 3, &free_library_slot, sizeof free_library_slot);
     return {
         {"graphics_library_loaded", 0x14aec4, std::move(loaded), HookKind::mid_hook,
-            reinterpret_cast<void*>(bind_graphics)},
+            reinterpret_cast<void*>(on_legacy_loaded)},
         {"graphics_library_unload", 0x14abcd, std::move(closing), HookKind::mid_hook,
-            reinterpret_cast<void*>(before_graphics_unload)},
+            reinterpret_cast<void*>(on_legacy_closing)},
     };
 }
 
