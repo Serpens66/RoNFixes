@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <cstring>
 
 // BHS MathUtilFuncSet::rand_seed (EE 2024 EXE, 0x5e1900) seeds the simulation RNG (game_random) from the
@@ -12,6 +13,7 @@ namespace {
 constexpr std::uint32_t game_pointer_rva = 0x8061ec;   // GameAccess::game, flags byte at +0x820
 constexpr std::uint32_t random_pointer_rva = 0x806184; // game_random, random_seed at +0
 std::uintptr_t image_base;
+multiplayer_event_log::Budget seed_log{16};
 
 std::uint32_t read_u32(std::uintptr_t a) { std::uint32_t v; std::memcpy(&v, reinterpret_cast<const void*>(a), 4); return v; }
 
@@ -26,6 +28,8 @@ void seed_from_time(safetyhook::Context& context) {
     const auto random = read_u32(image_base + random_pointer_rva);
     if (!random) return;
     context.eax = next_seed(read_u32(random));
+    multiplayer_event_log::write(seed_log, "multiplayer_script_seed", "rand_seed(<0) in %s: seed %u from the shared RNG state",
+                                 (flags & 0x10) ? "playback" : "multiplayer", context.eax);
     context.eip = image_base + 0x5e1912;            // skip the call
 }
 }
@@ -41,6 +45,7 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 }
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
+    seed_log.reset();
     return {{"script_seed_time", 0x5e190c, {0xff, 0x15, 0x60, 0x54, 0xac, 0x00}, HookKind::mid_hook,
              reinterpret_cast<void*>(seed_from_time)}};
 }

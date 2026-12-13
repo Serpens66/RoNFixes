@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -20,6 +21,7 @@ constexpr std::uint32_t slot_players_offset = 0xc0;   // GameInfo::player[0].net
 constexpr std::uint32_t slot_stride = 0x8c;           // sizeof(GameInfo player entry)
 constexpr std::uint32_t max_players = 8;
 std::uintptr_t image_base;
+multiplayer_event_log::Budget donor_log{16};
 
 std::uint32_t read_u32(std::uintptr_t address) {
     std::uint32_t value;
@@ -48,7 +50,17 @@ void select_recovery_donor(safetyhook::Context& context) {
             input.checksums[s] = read_u32(image_base + checksums_rva + 4 * s);
     auto donor = reinterpret_cast<std::uintptr_t>(select_donor(input));
     // Never hand a null player to NetPlayer::get_name (the native crash); fall back to the local player.
+    const bool local_fallback = !donor;
     if (!donor) donor = read_u32(netsys + 0x28);
+    const char* source = local_fallback ? "local player fallback"
+                       : donor == reinterpret_cast<std::uintptr_t>(input.host) ? "host" : "slot vote";
+    int donor_slot = -1;
+    for (std::uint32_t s = 0; s < max_players; ++s)
+        if (reinterpret_cast<std::uintptr_t>(input.slot_players[s]) == donor) { donor_slot = static_cast<int>(s); break; }
+    const auto& c = input.checksums;
+    multiplayer_event_log::write(donor_log, "multiplayer_oos_donor",
+        "recovery donor slot=%d (%s), net players=%d, checksums %08x %08x %08x %08x %08x %08x %08x %08x",
+        donor_slot, source, num_players, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
     context.esi = donor;
     context.eip = image_base + continuation_rva;
 }
@@ -92,6 +104,7 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
+    donor_log.reset();
     return {{"oos_recovery_donor", vote_rva,
              {0x83, 0x7a, 0x04, 0x02, 0x8b, 0x72, 0x2c}, HookKind::mid_hook,
              reinterpret_cast<void*>(select_recovery_donor)}};

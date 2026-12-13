@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 
 // Group::action_city_gather (EE 2024 EXE, RVA 0x301780) runs on every peer for a city gather order. The
 // loop clears and sets the gather points of qualifying (finished) cities on all peers. When no city had a
@@ -14,11 +15,14 @@ namespace {
 constexpr std::uint32_t skip_from_rva = 0x301adb;   // mov eax,[GameAccess::objects]
 constexpr std::uint32_t continue_rva = 0x301b02;    // mov eax,[message strings] (feedback text)
 std::uintptr_t image_base;
+multiplayer_event_log::Budget gather_log{16};
 
 void skip_local_clear(safetyhook::Context& context) {
     // The skipped code only loads the member, calls clear_gather and leaves EAX/ECX/EDX clobbered;
     // the continuation reloads EAX and does not read ECX or EDX before writing them.
     context.eip = image_base + continue_rva;
+    multiplayer_event_log::write(gather_log, "multiplayer_city_gather",
+                                 "no matching building; skipped the order giver's local clear_gather");
 }
 }
 
@@ -33,6 +37,7 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
+    gather_log.reset();
     return {{"city_gather_local_clear", skip_from_rva, {0xa1, 0x8c, 0x61, 0xc0, 0x00}, HookKind::mid_hook,
              reinterpret_cast<void*>(skip_local_clear)}};
 }

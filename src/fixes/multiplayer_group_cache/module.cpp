@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <cstring>
 
 // CommandPackage::add_group (EE 2024 EXE, RVA 0x54bb60) sends a group as "0,0,who" when it equals the
@@ -18,6 +19,7 @@ constexpr std::uint32_t last_uids_sent_rva = 0x8bffb0;    // short[128]
 constexpr std::size_t group_bytes = 0x100;
 std::uintptr_t image_base;
 void* original_add_group;
+multiplayer_event_log::Budget cache_log{32};
 
 struct Snapshot {
     std::uint8_t num;
@@ -47,7 +49,16 @@ int __fastcall add_group(void* package, void*, void* group) {
     using AddGroup = int(__thiscall*)(void*, void*);
     const int added = reinterpret_cast<AddGroup>(original_add_group)(package, group);
     // Nothing was written to the package: the receivers' caches are unchanged, so keep ours equal.
-    if (added == 0) copy_in(before);
+    if (added == 0) {
+        Snapshot after;
+        copy_out(after);
+        if (std::memcmp(&after.num, &before.num, 1) || after.who != before.who ||
+            std::memcmp(after.objects, before.objects, group_bytes) || std::memcmp(after.uids, before.uids, group_bytes)) {
+            copy_in(before);
+            multiplayer_event_log::write(cache_log, "multiplayer_group_cache",
+                                         "add_group added nothing; restored the sent group cache (%u units)", after.num);
+        }
+    }
     return added;
 }
 
@@ -64,6 +75,7 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
+    cache_log.reset();
     return {{"group_cache_add_group", add_group_rva, {0x55, 0x8b, 0xec, 0x6a, 0xff}, HookKind::inline_hook,
              reinterpret_cast<void*>(add_group), &original_add_group}};
 }

@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -17,6 +18,7 @@ namespace {
 std::uintptr_t net_base;
 std::uintptr_t last_sys;
 std::uint32_t last_call;
+multiplayer_event_log::Budget stall_log{32};
 
 std::uint32_t read_u32(std::uintptr_t a) { std::uint32_t v; std::memcpy(&v, reinterpret_cast<const void*>(a), 4); return v; }
 void add_u32(std::uintptr_t a, std::uint32_t delta) { const auto v = read_u32(a) + delta; std::memcpy(reinterpret_cast<void*>(a), &v, 4); }
@@ -31,11 +33,14 @@ void gate(safetyhook::Context& context) {
     if (context.eax != 0 && seen && gap > stall_ms) {
         const auto sys = context.esi;
         const auto count = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(read_u32(sys + 4)), 0, 8));
+        std::uint32_t shifted = 0;
         for (std::uint32_t i = 0; i < count; ++i)
-            if (const auto player = read_u32(sys + 8 + 4 * i)) add_u32(player + 0xa0, gap);   // last pulse
+            if (const auto player = read_u32(sys + 8 + 4 * i)) { add_u32(player + 0xa0, gap); ++shifted; }   // last pulse
         std::uint8_t offline_active;
         std::memcpy(&offline_active, reinterpret_cast<const void*>(sys + 0x340), 1);
         if (offline_active) add_u32(sys + 0x344, gap);                                       // offline check start
+        multiplayer_event_log::write(stall_log, "multiplayer_stall_guard", "local stall gap_ms=%u; moved %u last pulses%s",
+                                     gap, shifted, offline_active ? " and the running offline check" : "");
     }
     context.eip = net_base + (context.eax != 0 ? 0x1a36b : 0x1a88a);
 }
@@ -47,6 +52,7 @@ std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     net_base = base;
     last_sys = 0;
     last_call = 0;
+    stall_log.reset();
     // test eax,eax ; je 0x1a88a
     return {{"stall_guard_gate", 0x1a363, {0x85, 0xc0, 0x0f, 0x84, 0x1f, 0x05, 0x00, 0x00},
              HookKind::mid_hook, reinterpret_cast<void*>(gate)}};

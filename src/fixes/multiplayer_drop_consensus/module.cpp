@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <windows.h>
 #include <algorithm>
 #include <array>
@@ -33,6 +34,8 @@ std::uintptr_t image_base;
 std::array<Decision, 32> received{};
 std::size_t received_count;
 std::array<std::uint64_t, 8> first_foreign_flag{};
+multiplayer_event_log::Budget decision_log{32};
+multiplayer_event_log::Budget quorum_log{32};
 
 std::uint32_t read_u32(std::uintptr_t a) { std::uint32_t v; std::memcpy(&v, reinterpret_cast<const void*>(a), 4); return v; }
 std::uintptr_t slot_player(int slot) {
@@ -64,10 +67,18 @@ void apply_decision(safetyhook::Context& context) {
     if (option < 0) return;
     const auto count = static_cast<std::int32_t>(read_u32(image_base + drop_count_rva));
     const auto data = read_u32(image_base + drop_data_rva);
+    int entries = 0, previous = -1;
     for (std::int32_t i = 0; i < count; ++i) {
         const auto entry = data + 12u * static_cast<std::uint32_t>(i);
-        if (read_u32(entry) == context.esi) std::memcpy(reinterpret_cast<void*>(entry + 8), &option, 4);
+        if (read_u32(entry) != context.esi) continue;
+        previous = static_cast<int>(read_u32(entry + 8));
+        std::memcpy(reinterpret_cast<void*>(entry + 8), &option, 4);
+        ++entries;
     }
+    if (entries)
+        multiplayer_event_log::write(decision_log, "multiplayer_drop_decision",
+                                     "drop of slot %u: option %d from %zu decisions (first received option %d)",
+                                     context.esi, option, received_count, previous);
 }
 
 void end_round(safetyhook::Context&) {
@@ -106,6 +117,9 @@ void check_quorum(safetyhook::Context&) {
         if (now - first_foreign_flag[x] < grace) continue;
         if (!quorum_reached({all_flags, x, self, present})) continue;
         first_foreign_flag[x] = 0;
+        multiplayer_event_log::write(quorum_log, "multiplayer_drop_quorum",
+                                     "taking over the drop of slot %d: flags=0x%02x present=0x%02x self=%d",
+                                     x, all_flags[x], present, self);
         // Native path: sets the own bit, sends DropFlag 0x1d; the consensus below then completes.
         using Timeout = void(__thiscall*)(std::uintptr_t, std::uintptr_t);
         reinterpret_cast<Timeout>(image_base + on_player_timed_out_rva)(image_base + drop_control_rva, player);
@@ -153,6 +167,7 @@ std::vector<HookRequest> quorum_hooks(const BuildIdentity&) {
 std::vector<HookRequest> decision_hooks_at(std::uintptr_t base) {
     image_base = base;
     received_count = 0;
+    decision_log.reset();
     return {
         // NetDaemon::process, case 0x0e: push esi ; call DropControl::process_drop_decision
         {"drop_decision_record", 0x551131, {0x56, 0xe8, 0x49, 0x7c, 0x00, 0x00}, HookKind::mid_hook,
@@ -169,6 +184,7 @@ std::vector<HookRequest> decision_hooks_at(std::uintptr_t base) {
 std::vector<HookRequest> quorum_hooks_at(std::uintptr_t base) {
     image_base = base;
     first_foreign_flag = {};
+    quorum_log.reset();
     // process_time_outs before check_vote_time_out; also pumped during the drop dialog and SyncPoints.
     return {{"drop_quorum_check", 0x559ea8, {0xe8, 0x73, 0xeb, 0xff, 0xff}, HookKind::mid_hook,
              reinterpret_cast<void*>(check_quorum)}};

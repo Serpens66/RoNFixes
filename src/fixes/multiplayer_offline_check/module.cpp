@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <windows.h>
 #include <bit>
 #include <cstring>
@@ -18,6 +19,7 @@ constexpr std::uintptr_t player_vtable_rva = 0x77c98; // CrossplayNetLibPlayer v
 constexpr std::uintptr_t success_rva = 0x1a3d2;       // native "connected" branch
 constexpr std::uintptr_t failure_rva = 0x1a3ef;       // native "offline" branch
 constexpr unsigned max_players = 8;
+multiplayer_event_log::Budget offline_log{32};
 
 std::uint32_t read_u32(std::uintptr_t address) {
     std::uint32_t value;
@@ -53,6 +55,10 @@ void accept_remote_pulse(safetyhook::Context& context) {
     // Keep EDI = WinINet result so the native log line still reports the real WinINet outcome.
     context.edi = context.eax;
     const bool connected = context.eax != 0 || remote_pulse_since(context.esi, context.ebx);
+    if (context.eax == 0 && connected)
+        multiplayer_event_log::write(offline_log, "multiplayer_offline_check",
+                                     "WinINet reports offline; a remote pulse since the check started %u ms ago ends the offline check",
+                                     context.ebx - read_u32(context.esi + 0x344));
     context.eip = net_base + (connected ? success_rva : failure_rva);
 }
 }
@@ -63,6 +69,7 @@ bool supported(const BuildIdentity& identity) {
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     net_base = base;
+    offline_log.reset();
     return {
         // mov edi,eax; test edi,edi; je 0x1a3ef
         {"offline_check_remote_pulse", 0x1a3cc,

@@ -4,6 +4,7 @@
 // hook at 0x1a62c records the native timeout list and skips its teardown path.
 #include "fixes/multiplayer_stall_guard/module.hpp"
 #include "fixes/multiplayer_tick_wrap/module.hpp"
+#include "fixes/multiplayer_event_log.hpp"
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
@@ -20,6 +21,8 @@ std::uint32_t clock_value;
 int allow = 0x40;
 int timed_out_count;
 bool remote_timed_out;
+std::vector<std::string> events;
+void capture(std::string_view line) noexcept { try { events.emplace_back(line); } catch (...) {} }
 
 void check(bool ok, const std::string& what) { if (!ok) throw std::runtime_error(what); }
 template<class T> T& field(void* p, unsigned offset) { return *reinterpret_cast<T*>(static_cast<byte*>(p) + offset); }
@@ -124,13 +127,19 @@ int main(int argc, char** argv) {
             // stall followed by several calls without any delivery, then the queued pulse arrives.
             // frame() writes the remote pulse each call, so pass the value it has without delivery.
             World w; setup(w, vtable, &service);
+            rf::multiplayer_event_log::set_sink_for_testing(capture);
+            events.clear();
             check(frame(w, base, base - 1000) == 0, "before stall" + tag);
             const auto shifted = base - 1000 + 25000;   // remote pulse moved forward by the stall
             check(frame(w, base + 25000, field<unsigned>(w.players[1], 0xa0)) == 0, "first call after the stall keeps the peer" + tag);
             check(field<unsigned>(w.players[1], 0xa0) == shifted, "last pulse moved by the stall" + tag);
+            check(events.size() == 1 && events[0].starts_with("multiplayer_stall_guard: local stall gap_ms=25000; moved 2 last pulses tick_ms="),
+                  "one event line for the stall" + tag + (events.empty() ? std::string() : ": " + events[0]));
             for (unsigned call = 1; call <= 5; ++call)
                 check(frame(w, base + 25000 + call, field<unsigned>(w.players[1], 0xa0)) == 0, "repeated calls before Tick keep the peer" + tag);
             check(frame(w, base + 25016, base + 25010) == 0, "delivered pulse" + tag);
+            check(events.size() == 1, "no event lines for short gaps" + tag);
+            rf::multiplayer_event_log::set_sink_for_testing(nullptr);
             // A peer that really went silent keeps its pre-stall age and is removed at its native deadline.
             World s; setup(s, vtable, &service);
             check(frame(s, base, base - 1000) == 0, "silent: before" + tag);

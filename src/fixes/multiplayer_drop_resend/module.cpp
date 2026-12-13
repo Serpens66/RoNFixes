@@ -1,4 +1,5 @@
 #include "module.hpp"
+#include "../multiplayer_event_log.hpp"
 #include <cstring>
 #include <unordered_map>
 #include <vector>
@@ -25,6 +26,7 @@ std::uintptr_t image_base;
 struct Copy { std::uint32_t stamp; std::uint16_t size; std::vector<std::uint8_t> payload; };
 std::unordered_map<std::uintptr_t, Copy> copies;
 alignas(16) std::uint8_t working[package_bytes];
+multiplayer_event_log::Budget resend_log{64};
 
 std::uint32_t u32(const std::uint8_t* p, std::size_t o) { std::uint32_t v; std::memcpy(&v, p + o, 4); return v; }
 std::uint16_t size_of(const std::uint8_t* p) {
@@ -38,15 +40,22 @@ void remember(const std::uint8_t* package) {
         {u32(package, 0), size, std::vector<std::uint8_t>(package + 0x12, package + 0x12 + size)};
 }
 
-const std::uint8_t* prepare(const std::uint8_t* package, std::uint16_t key) {
+const std::uint8_t* prepare(const std::uint8_t* package, std::uint16_t key, const char** source = nullptr) {
+    const char* unused;
+    if (!source) source = &unused;
     std::memcpy(working, package, package_bytes);
     if (u32(package, 8) != 0) {
         // Not processed yet: payload still encoded in the FIFO entry.
         apply_wire_key({working + 0x12, size_of(package)}, key);
+        *source = "unprocessed entry";
         return working;
     }
     const auto found = copies.find(reinterpret_cast<std::uintptr_t>(package));
-    if (found == copies.end() || found->second.stamp != u32(package, 0)) return package;   // native
+    if (found == copies.end() || found->second.stamp != u32(package, 0)) {   // native
+        *source = "no kept copy, native";
+        return package;
+    }
+    *source = "kept copy";
     const auto size = found->second.size;
     std::memcpy(working + 0x10, &size, 2);
     std::memcpy(working + 0x12, found->second.payload.data(), size);
@@ -64,7 +73,14 @@ void on_resend_send(safetyhook::Context& context) {
     const auto game = u32(reinterpret_cast<const std::uint8_t*>(image_base + game_pointer_rva), 0);
     if (!game) return;
     const auto key = static_cast<std::uint16_t>(u32(reinterpret_cast<const std::uint8_t*>(game), 0x10) >> 8);
-    context.ecx = reinterpret_cast<std::uintptr_t>(prepare(reinterpret_cast<const std::uint8_t*>(context.ecx), key));
+    const auto package = reinterpret_cast<const std::uint8_t*>(context.ecx);
+    const char* source = "";
+    const auto sent = prepare(package, key, &source);
+    context.ecx = reinterpret_cast<std::uintptr_t>(sent);
+    std::uint16_t size;
+    std::memcpy(&size, sent + 0x10, 2);
+    multiplayer_event_log::write(resend_log, "multiplayer_drop_resend", "resend stamp=%u slot=%u size=%u from %s",
+                                 u32(package, 0), u32(package, 4), size, source);
 }
 }
 
@@ -93,6 +109,7 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
     copies.clear();
+    resend_log.reset();
     return {
         {"drop_resend_remember", process_all_rva, {0x53, 0x8b, 0xdc, 0x83, 0xec, 0x08}, HookKind::mid_hook,
          reinterpret_cast<void*>(on_process_all)},
