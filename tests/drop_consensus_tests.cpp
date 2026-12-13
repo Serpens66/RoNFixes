@@ -5,6 +5,7 @@
 // unrelocated original bytes, plus install and rollback on a private copy. No game code is executed.
 #include "fixes/multiplayer_drop_consensus/module.hpp"
 #include <windows.h>
+#include "relocate_image.hpp"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -107,6 +108,8 @@ void binary(const std::filesystem::path& exe) {
     auto* copy = static_cast<byte*>(VirtualAlloc(nullptr, layout.size(), MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     check(copy != nullptr, "copy image");
     std::memcpy(copy, x, layout.size());
+    // Load away from the preferred base, as ASLR does in the game: absolute operands change.
+    test_image::relocate(copy);
     rf::HookManager manager(copy, layout.size());
     const auto decision = dc::decision_hooks_at(reinterpret_cast<std::uintptr_t>(copy));
     const auto quorum = dc::quorum_hooks_at(reinterpret_cast<std::uintptr_t>(copy));

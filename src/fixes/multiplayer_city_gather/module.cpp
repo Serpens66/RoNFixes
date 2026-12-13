@@ -1,5 +1,6 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
+#include "../exe_operand.hpp"
 
 // Group::action_city_gather (EE 2024 EXE, RVA 0x301780) runs on every peer for a city gather order. The
 // loop clears and sets the gather points of qualifying (finished) cities on all peers. When no city had a
@@ -38,7 +39,8 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
     gather_log.reset();
-    return {{"city_gather_local_clear", skip_from_rva, {0xa1, 0x8c, 0x61, 0xc0, 0x00}, HookKind::mid_hook,
+    // mov eax,[GameAccess::objects]: the address (VA 0xc0618c) is relocated with the EXE.
+    return {{"city_gather_local_clear", skip_from_rva, exe_operand::with_address({0xa1, 0, 0, 0, 0}, 1, base, 0xc0618c), HookKind::mid_hook,
              reinterpret_cast<void*>(skip_local_clear)}};
 }
 }

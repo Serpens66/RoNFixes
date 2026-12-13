@@ -7,6 +7,7 @@
 #include "fixes/multiplayer_rng_checksum/module.hpp"
 #include "fixes/multiplayer_rejoin_chain/module.hpp"
 #include <windows.h>
+#include "relocate_image.hpp"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -82,6 +83,8 @@ void install_and_remove(const std::vector<byte>& layout, Install hooks_at, const
     auto* copy = static_cast<byte*>(VirtualAlloc(nullptr, layout.size(), MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     check(copy != nullptr, "copy image");
     std::memcpy(copy, layout.data(), layout.size());
+    // Load away from the preferred base, as ASLR does in the game: absolute operands change.
+    test_image::relocate(copy);
     rf::HookManager manager(copy, layout.size());
     const auto hooks = hooks_at(reinterpret_cast<std::uintptr_t>(copy));
     manager.install(name, hooks);

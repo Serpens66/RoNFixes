@@ -1,5 +1,6 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
+#include "../exe_operand.hpp"
 #include <windows.h>
 #include <algorithm>
 #include <array>
@@ -173,7 +174,8 @@ std::vector<HookRequest> decision_hooks_at(std::uintptr_t base) {
         {"drop_decision_record", 0x551131, {0x56, 0xe8, 0x49, 0x7c, 0x00, 0x00}, HookKind::mid_hook,
          reinterpret_cast<void*>(record_decision)},
         // process_need_syncs after the second SyncPoint: mov ecx,[player_drops.count]
-        {"drop_decision_apply", 0x559cf7, {0x8b, 0x0d, 0x1c, 0xe4, 0xea, 0x00}, HookKind::mid_hook,
+        // The operand is player_drops.count (VA 0xeae41c), relocated with the EXE.
+        {"drop_decision_apply", 0x559cf7, exe_operand::with_address({0x8b, 0x0d, 0, 0, 0, 0}, 2, base, 0xeae41c), HookKind::mid_hook,
          reinterpret_cast<void*>(apply_decision)},
         // process_need_syncs after the need_sync loop: xor esi,esi ; test ecx,ecx ; jle
         {"drop_decision_end_round", 0x559d87, {0x33, 0xf6, 0x85, 0xc9, 0x0f, 0x8e, 0x95, 0x00, 0x00, 0x00},

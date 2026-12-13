@@ -1,5 +1,6 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
+#include "../exe_operand.hpp"
 #include <windows.h>
 #include <timeapi.h>
 #pragma comment(lib, "winmm.lib")
@@ -74,14 +75,17 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
     timer_log.reset();
+    // The operands are the timeGetTime import slot (VA 0xac5460) and vote_start_time (VA 0xeae3d4),
+    // both relocated with the EXE.
+    constexpr std::uint32_t time_import = 0xac5460, vote_start = 0xeae3d4;
     return {
-        {"vote_timer_check", 0x558a4b, {0x8b, 0x35, 0x60, 0x54, 0xac, 0x00, 0xff, 0xd6}, HookKind::mid_hook,
+        {"vote_timer_check", 0x558a4b, exe_operand::with_address({0x8b, 0x35, 0, 0, 0, 0, 0xff, 0xd6}, 2, base, time_import), HookKind::mid_hook,
          reinterpret_cast<void*>(check_vote_time_out)},
-        {"vote_timer_is_timed_out", 0x558bdd, {0xff, 0x15, 0x60, 0x54, 0xac, 0x00}, HookKind::mid_hook,
+        {"vote_timer_is_timed_out", 0x558bdd, exe_operand::with_address({0xff, 0x15, 0, 0, 0, 0}, 2, base, time_import), HookKind::mid_hook,
          reinterpret_cast<void*>(is_vote_timed_out)},
-        {"vote_timer_remaining", 0x558b9c, {0xff, 0x15, 0x60, 0x54, 0xac, 0x00}, HookKind::mid_hook,
+        {"vote_timer_remaining", 0x558b9c, exe_operand::with_address({0xff, 0x15, 0, 0, 0, 0}, 2, base, time_import), HookKind::mid_hook,
          reinterpret_cast<void*>(get_vote_time_remaining)},
-        {"vote_timer_start", 0x558ca2, {0xa3, 0xd4, 0xe3, 0xea, 0x00}, HookKind::mid_hook,
+        {"vote_timer_start", 0x558ca2, exe_operand::with_address({0xa3, 0, 0, 0, 0}, 1, base, vote_start), HookKind::mid_hook,
          reinterpret_cast<void*>(store_start)},
     };
 }

@@ -3,6 +3,7 @@
 // continuation, the all-peer clear in the loop, and install and rollback on a private copy.
 #include "fixes/multiplayer_city_gather/module.hpp"
 #include <windows.h>
+#include "relocate_image.hpp"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -62,12 +63,16 @@ int main(int argc, char** argv) {
         auto* copy = static_cast<byte*>(VirtualAlloc(nullptr, layout.size(), MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
         check(copy != nullptr, "copy image");
         std::memcpy(copy, x, layout.size());
+        // Load away from the preferred base, as ASLR does in the game: the absolute operand changes.
+        test_image::relocate(copy);
+        check(!bytes(copy, 0x301adb, {0xa1, 0x8c, 0x61, 0xc0, 0x00}), "copy relocated away from 0x400000");
         rf::HookManager manager(copy, layout.size());
         const auto hooks = rf::multiplayer_city_gather::hooks_at(reinterpret_cast<std::uintptr_t>(copy));
+        const auto original = hooks.at(0).expected;
         manager.install("city_gather", hooks);
-        check(!bytes(copy, 0x301adb, {0xa1, 0x8c, 0x61, 0xc0, 0x00}), "hook installed");
+        check(std::memcmp(copy + 0x301adb, original.data(), original.size()) != 0, "hook installed");
         manager.remove("city_gather");
-        check(bytes(copy, 0x301adb, {0xa1, 0x8c, 0x61, 0xc0, 0x00}) && manager.count() == 0, "hook removed");
+        check(std::memcmp(copy + 0x301adb, original.data(), original.size()) == 0 && manager.count() == 0, "hook removed");
         VirtualFree(copy, 0, MEM_RELEASE);
         std::cout << "PASS original EXE: local feedback branch, skipped clear_gather, continuation, install and rollback\n";
         return 0;

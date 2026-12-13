@@ -1,5 +1,6 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
+#include "../exe_operand.hpp"
 #include <cstring>
 
 // BHS MathUtilFuncSet::rand_seed (EE 2024 EXE, 0x5e1900) seeds the simulation RNG (game_random) from the
@@ -46,7 +47,8 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     image_base = base;
     seed_log.reset();
-    return {{"script_seed_time", 0x5e190c, {0xff, 0x15, 0x60, 0x54, 0xac, 0x00}, HookKind::mid_hook,
+    // call [timeGetTime]: the import slot (VA 0xac5460) is relocated with the EXE.
+    return {{"script_seed_time", 0x5e190c, exe_operand::with_address({0xff, 0x15, 0, 0, 0, 0}, 2, base, 0xac5460), HookKind::mid_hook,
              reinterpret_cast<void*>(seed_from_time)}};
 }
 }
