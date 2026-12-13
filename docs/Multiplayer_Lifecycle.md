@@ -4,7 +4,7 @@
 
 # Multiplayer object lifetime and error paths
 
-This guide covers the June 2024 edition, Steam build `14787288`. The linked contracts, sources and test programs are part of the checkout. The parser defaults the switches below to off. Native code and build contracts are in each fix directory and in the [runtime integration](../src/fixes/multiplayer_fixes/plugin.cpp). The [architecture](Architecture.md#english) describes the shared byte checks, installation and rollback.
+This guide covers the June 2024 edition, Steam build `14787288`. The linked contracts, sources and test programs are part of the checkout. The switches below are off when not set; the shipped `RoNFixes.ini` enables them. Native code and build contracts are in each fix directory and in the [runtime integration](../src/fixes/multiplayer_fixes/plugin.cpp). The [architecture](Architecture.md#english) describes the shared byte checks, installation and rollback.
 
 ## Creation attempts and the Party client
 
@@ -52,7 +52,7 @@ For live multiplayer, refer to the package, enabled switches, game build and con
 
 # Multiplayer-Lebensdauer und Fehlerpfade
 
-Geltungsbereich ist EE Juni 2024, Steam-Build `14787288`. Die verlinkten Verträge, Quellen und Testprogramme befinden sich im Checkout. Die folgenden Schalter sind im Parser standardmäßig aus. Der native Code und die Build-Verträge befinden sich im jeweiligen Fixordner und in der [Runtime-Zusammensetzung](../src/fixes/multiplayer_fixes/plugin.cpp). Die [Architektur](Architecture.md) beschreibt die gemeinsame Byteprüfung, Installation und Rücknahme.
+Geltungsbereich ist EE Juni 2024, Steam-Build `14787288`. Die verlinkten Verträge, Quellen und Testprogramme befinden sich im Checkout. Die folgenden Schalter sind ohne Eintrag aus; die mitgelieferte `RoNFixes.ini` schaltet sie ein. Der native Code und die Build-Verträge befinden sich im jeweiligen Fixordner und in der [Runtime-Zusammensetzung](../src/fixes/multiplayer_fixes/plugin.cpp). Die [Architektur](Architecture.md) beschreibt die gemeinsame Byteprüfung, Installation und Rücknahme.
 
 ## Erstellungsversuch und Party-Client
 

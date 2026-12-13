@@ -4,7 +4,7 @@
 
 # Processing batches of lobby member updates (2024)
 
-The fix is implemented, covered by automated tests and disabled by default. A live test with multiple clients is still pending. The existing `out/multiplayer-diagnostics` package predates this fix.
+The fix is implemented, covered by automated tests, off when not set and enabled in the shipped `RoNFixes.ini`. A live test with multiple clients is still pending. The existing `out/multiplayer-diagnostics` package predates this fix.
 
 The 2024 CrossplayProxy DLL processes only the first changed member in a `PFLobbyUpdatedStateChange` event. The fix runs the existing member block for every entry, then resumes the original settings, Ready and ELO processing once. The hook leaves the SDK event intact and sends no extra lobby notifications.
 

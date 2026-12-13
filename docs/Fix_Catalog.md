@@ -8,7 +8,7 @@ The catalog covers the fixes for EE June 2024, Steam build `14787288`. Source an
 
 ## Select and port a fix
 
-1. Read the [shipped profile](../config/RoNFixes.ini). Activate standalone DLLs under `[plugins]`. The `multiplayer_fixes` DLL uses the individual settings under `[fixes]`. Omitted RoNFixes settings default to off.
+1. Read the [shipped profile](../config/RoNFixes.ini). Activate standalone DLLs under `[plugins]`. The `multiplayer_fixes` DLL uses the individual settings under `[fixes]`. Omitted RoNFixes settings default to off. The shipped profile enables every fix and player feature; only the diagnostic tools (`graphics_device_diagnostics`, `multiplayer_diagnostics`, `multiplayer_mod_acquisition`, `mod_observation`) stay off.
 2. Test an individual fix from a separate profile in the RONModBase directory. Choose that profile with the [RONModBase starter](https://github.com/Serpens66/RONModBase#install-and-start). For network fixes, check the shared hook sites below.
 3. Before porting a fix, read its contract and hooking requirements together. The contract covers module path, hash, PE32, CodeView GUID and age, RVA and complete instruction bytes, registers and stack, ownership, lifetime, and cleanup paths. Audit the contract against the original binary for each target build. The [extension contract](Architecture.md#english) describes shared installation and rollback.
 4. Record the game build, settings, and execution path with test results. CTest and isolated tests against a local binary image verify their specific cases. The [runtime reports](#in-game-evidence) document the game flows observed separately.
@@ -138,7 +138,7 @@ Dieses Verzeichnis verweist aus einem vollständigen Quellcheckout auf die Fixes
 
 ## Einen Fix auswählen und übernehmen
 
-1. Die [mitgelieferte INI](../config/RoNFixes.ini) schaltet einzelne DLLs unter `[plugins]`. Die DLL `multiplayer_fixes` verwendet ihre Optionen unter `[fixes]`. Ausgelassene RoNFixes-Einstellungen sind deaktiviert.
+1. Die [mitgelieferte INI](../config/RoNFixes.ini) schaltet einzelne DLLs unter `[plugins]`. Die DLL `multiplayer_fixes` verwendet ihre Optionen unter `[fixes]`. Ausgelassene RoNFixes-Einstellungen sind deaktiviert. Die mitgelieferte INI schaltet alle Fixes und Spielerfunktionen ein; nur die Diagnosewerkzeuge (`graphics_device_diagnostics`, `multiplayer_diagnostics`, `multiplayer_mod_acquisition`, `mod_observation`) bleiben aus.
 2. Verwende für einen einzelnen Fix ein separates Profil im RONModBase-Ordner. Wähle es über den [Starter](https://github.com/Serpens66/RONModBase#installieren-und-starten). Berücksichtige für Netzwerkfixes die beteiligten gemeinsamen Hook-Stellen.
 3. Für eine Portierung den zugehörigen Vertrag und die Hook-Anforderungen aus dem Quellordner zusammen lesen. Modulpfad, Hash, PE32, CodeView-GUID und Age, RVA und vollständige Instruktionsbytes, Register/Stapel, Objektbesitz, Lebensdauer und Aufräumzweige gehören zum Vertrag. Für einen anderen Build den Vertrag erneut am Original prüfen. Der [Erweiterungsvertrag](Architecture.md) beschreibt die gemeinsame Installation und Rücknahme.
 4. Ergebnisse mit Spielbuild, Schaltern und Aufrufpfad protokollieren. Ein CTest oder ein isolierter Test auf einem lokalen Binärabbild belegt seinen jeweiligen Fall. Die [Laufzeitberichte](#laufzeitnachweise) nennen die separat beobachteten Spielabläufe.

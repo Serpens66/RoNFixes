@@ -39,11 +39,21 @@ static void check_profiles(const std::filesystem::path& profiles) {
     check(!fixes::selects_target(off, fixes::FeatureTarget::net) && !fixes::selects_target(off, fixes::FeatureTarget::proxy),
           "Disabled multiplayer features selected native dependencies");
 
+    // Standard profile: every fix and player feature is on; only diagnostic tools stay off.
+    // multiplayer_create_pre_submit is supplied by the text_transport bundle.
     const auto standard = rf::load_config(profiles / "RoNFixes.ini");
-    check_enabled(standard, {"multiplayer_tick_wrap"}, "standard");
-    for (const auto* plugin : {"setupwin_save_load", "farther_zoom", "build_shift_click",
-                              "build_right_click_cancel", "scale_click_drag_distance", "multiplayer_fixes"})
+    fixes::validate_dependencies(standard);
+    for (const auto& feature : fixes::features) {
+        const bool diagnostic = feature.id == "multiplayer_diagnostics" || feature.id == "multiplayer_create_pre_submit";
+        check(standard.enabled(feature.id) != diagnostic, std::string("standard: ") + std::string(feature.id));
+    }
+    for (const auto* plugin : {"terrain_vertex_growth", "setupwin_save_load", "farther_zoom", "build_shift_click",
+                              "build_right_click_cancel", "scale_click_drag_distance", "bark_trireme_damage",
+                              "object_mask_damage", "multiplayer_fixes"})
         check(standard.plugins.at(plugin), plugin);
+    check(!standard.plugins.at("graphics_device_diagnostics"), "standard: diagnostics plugin off");
+    for (const auto* feature : {"multiplayer_mod_acquisition", "mod_observation"})
+        check(!standard.enabled(feature), std::string("standard: ") + feature);
 
     const auto diagnostics = rf::load_config(profiles / "MultiplayerDiagnostics.ini");
     check(diagnostics.plugins.at("multiplayer_fixes"), "Diagnostics profile must load the consumer");

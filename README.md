@@ -16,7 +16,7 @@ The standard profile enables fixes for rapid Shift-click placement, right-click 
 
 The local archive works with the RoNFixes profile. If using a Workshop edition, start with the RONModBase profile and approve the subscribed version when prompted. [Workshop setup](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md).
 
-Change standalone plugin settings under `[plugins]` in `RoNFixes.ini` and the components of `multiplayer_fixes` under `[fixes]`. Restart to apply a changed profile. [Build and packaging](docs/Build_and_Packaging.md).
+The shipped `RoNFixes.ini` enables every fix and player feature; diagnostic tools stay off. Required multiplayer switches must match on all players, otherwise RONModBase blocks the start. Change standalone plugin settings under `[plugins]` in `RoNFixes.ini` and the components of `multiplayer_fixes` under `[fixes]`. Restart to apply a changed profile. [Build and packaging](docs/Build_and_Packaging.md).
 
 RoNFixes is released under the [MIT License](LICENSE). Its [dependencies](third_party/Versions.md) retain their licenses.
 
@@ -51,7 +51,7 @@ Das Standardprofil korrigiert schnelle Shift-Klicks beim Bauen, den Abbruch per 
 
 Das lokale Archiv verwendest du mit dem RoNFixes-Profil. Für eine Workshop-Ausgabe startest du mit dem RONModBase-Profil und gibst die abonnierten Dateien beim ersten Start frei. [Workshop-Einrichtung](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md#deutsch).
 
-Einzelne Plugins schaltest du in der `RoNFixes.ini` unter `[plugins]`. Die Komponenten von `multiplayer_fixes` wählst du unter `[fixes]`. Änderungen werden beim nächsten Start aktiv. [Bauen und paketieren](docs/Build_and_Packaging.md#deutsch).
+Die mitgelieferte `RoNFixes.ini` schaltet alle Fixes und Spielerfunktionen ein; Diagnosewerkzeuge bleiben aus. Pflichtschalter für den Mehrspieler müssen bei allen Spielern gleich sein, sonst sperrt RONModBase den Start. Einzelne Plugins schaltest du in der `RoNFixes.ini` unter `[plugins]`. Die Komponenten von `multiplayer_fixes` wählst du unter `[fixes]`. Änderungen werden beim nächsten Start aktiv. [Bauen und paketieren](docs/Build_and_Packaging.md#deutsch).
 
 RoNFixes steht unter der [MIT-Lizenz](LICENSE). Die [Abhängigkeiten](third_party/Versions.md#deutsch) behalten ihre Lizenzen.
 

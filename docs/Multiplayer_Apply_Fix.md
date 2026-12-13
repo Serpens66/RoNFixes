@@ -4,7 +4,7 @@
 
 # Multiplayer: Apply remains available while changes are pending
 
-`multiplayer_apply` is an experimental fix for EE 2024 and is disabled by default. The original code mixed up AND and OR when clearing one player's change marker. It disabled Apply even if other player or game settings were still pending, while Ready stayed locked. The fix preserves the current Apply state in that case and lets timers already in progress finish. When all markers are clear, the original code path runs.
+`multiplayer_apply` is an experimental fix for EE 2024. It is off when not set; the shipped `RoNFixes.ini` enables it. The original code mixed up AND and OR when clearing one player's change marker. It disabled Apply even if other player or game settings were still pending, while Ready stayed locked. The fix preserves the current Apply state in that case and lets timers already in progress finish. When all markers are clear, the original code path runs.
 
 An isolated regression test runs the game's original machine code with external UI effects replaced. Of 4,096 combinations, 1,024 incorrectly disabled Apply without the fix. The actual MidHook eliminated those incorrect deactivations. The test also covered invalid slot numbers, preservation of other markers, mismatched hook bytes and rollback. Eight CTests passed. A live test with multiple clients is still pending. This fix leaves the separate F3/C9 lobby creation failure outside its scope.
 
