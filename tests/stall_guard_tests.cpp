@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -21,6 +22,7 @@ std::uint32_t clock_value;
 int allow = 0x40;
 int timed_out_count;
 bool remote_timed_out;
+bool local_timed_out;
 std::vector<std::string> events;
 void capture(std::string_view line) noexcept { try { events.emplace_back(line); } catch (...) {} }
 
@@ -35,8 +37,9 @@ void __fastcall log_line(void*, void*, void*) {}
 void record_timeouts(safetyhook::Context& context) {
     timed_out_count = static_cast<int>(context.edi);
     remote_timed_out = false;
+    local_timed_out = false;
     const auto* indices = *reinterpret_cast<std::uint32_t* const*>(context.ebp - 0x68);
-    for (int i = 0; i < timed_out_count; ++i) remote_timed_out |= indices[i] == 1;
+    for (int i = 0; i < timed_out_count; ++i) { remote_timed_out |= indices[i] == 1; local_timed_out |= indices[i] == 0; }
     context.eip = reinterpret_cast<std::uintptr_t>(net) + 0x1a854;
 }
 
@@ -67,12 +70,13 @@ void setup(World& w, void** vtable, void* service) {
     field<unsigned>(w.sys, 0x26c) = 20000;
 }
 
-// One frame: own pulse refreshed by loopback, no send, then check_pulse. Returns: -1 checks skipped.
-int frame(World& w, std::uint32_t now, std::uint32_t remote_pulse) {
+// One frame: own pulse refreshed by loopback and this+0x2DC = own_send (default now, as after the native
+// send at 0x1A345; an older value within 4 s causes no send), then check_pulse. Returns: -1 checks skipped.
+int frame(World& w, std::uint32_t now, std::uint32_t remote_pulse, std::optional<std::uint32_t> own_send = {}) {
     clock_value = now;
     field<unsigned>(w.players[0], 0xa0) = now;
     field<unsigned>(w.players[1], 0xa0) = remote_pulse;
-    field<unsigned>(w.sys, 0x2dc) = now;
+    field<unsigned>(w.sys, 0x2dc) = own_send.value_or(now);
     timed_out_count = -1;
     remote_timed_out = false;
     reinterpret_cast<void(__thiscall*)(void*)>(net + 0x1a2e0)(w.sys);
@@ -123,32 +127,32 @@ int main(int argc, char** argv) {
                 ++passed; continue;
             }
             const std::uint32_t base = variant == 2 ? t0 : 100000;
-            // process_all calls check_pulse once per message before Tick delivers new ones: model a 25 s
-            // stall followed by several calls without any delivery, then the queued pulse arrives.
-            // frame() writes the remote pulse each call, so pass the value it has without delivery.
+            // process_all calls check_pulse once per message before Tick delivers new ones: model a 15 s
+            // stall (shorter than the 20 s timeout) followed by several calls without any delivery, then the
+            // queued pulse arrives. frame() writes the remote pulse each call, so pass the value it has.
             World w; setup(w, vtable, &service);
             rf::multiplayer_event_log::set_sink_for_testing(capture);
             events.clear();
             check(frame(w, base, base - 1000) == 0, "before stall" + tag);
-            const auto shifted = base - 1000 + 25000;   // remote pulse moved forward by the stall
-            check(frame(w, base + 25000, field<unsigned>(w.players[1], 0xa0)) == 0, "first call after the stall keeps the peer" + tag);
+            const auto shifted = base - 1000 + 15000;   // remote pulse moved forward by the stall
+            check(frame(w, base + 15000, field<unsigned>(w.players[1], 0xa0)) == 0, "first call after the stall keeps the peer" + tag);
             check(field<unsigned>(w.players[1], 0xa0) == shifted, "last pulse moved by the stall" + tag);
-            check(events.size() == 1 && events[0].starts_with("multiplayer_stall_guard: local stall gap_ms=25000; moved 2 last pulses tick_ms="),
+            check(events.size() == 1 && events[0].starts_with("multiplayer_stall_guard: local stall gap_ms=15000; moved 2 last pulses tick_ms="),
                   "one event line for the stall" + tag + (events.empty() ? std::string() : ": " + events[0]));
             for (unsigned call = 1; call <= 5; ++call)
-                check(frame(w, base + 25000 + call, field<unsigned>(w.players[1], 0xa0)) == 0, "repeated calls before Tick keep the peer" + tag);
-            check(frame(w, base + 25016, base + 25010) == 0, "delivered pulse" + tag);
+                check(frame(w, base + 15000 + call, field<unsigned>(w.players[1], 0xa0)) == 0, "repeated calls before Tick keep the peer" + tag);
+            check(frame(w, base + 15016, base + 15010) == 0, "delivered pulse" + tag);
             check(events.size() == 1, "no event lines for short gaps" + tag);
             rf::multiplayer_event_log::set_sink_for_testing(nullptr);
             // A peer that really went silent keeps its pre-stall age and is removed at its native deadline.
             World s; setup(s, vtable, &service);
             check(frame(s, base, base - 1000) == 0, "silent: before" + tag);
-            check(frame(s, base + 25000, field<unsigned>(s.players[1], 0xa0)) == 0, "silent: stall call" + tag);
+            check(frame(s, base + 15000, field<unsigned>(s.players[1], 0xa0)) == 0, "silent: stall call" + tag);
             // Regular calls every 100 ms (as in the game loop) until the native deadline.
             std::uint32_t removed_at = 0;
-            for (std::uint32_t at = base + 25100; at <= base + 25000 + 21000 && !removed_at; at += 100)
+            for (std::uint32_t at = base + 15100; at <= base + 15000 + 21000 && !removed_at; at += 100)
                 if (frame(s, at, field<unsigned>(s.players[1], 0xa0)) == 1) removed_at = at;
-            const auto age = removed_at - (base + 24000);
+            const auto age = removed_at - (base + 14000);
             check(removed_at != 0 && age > 20000 && age <= 20100, "silent: removed at its native deadline (age " + std::to_string(age) + ")" + tag);
             // Short gaps do not change anything.
             World g; setup(g, vtable, &service);
@@ -163,12 +167,38 @@ int main(int argc, char** argv) {
             check(frame(o, base + 20000, field<unsigned>(o.players[1], 0xa0)) == 0 && field<unsigned>(o.sys, 0x344) == base + 19000,
                   "offline check start moved by the stall" + tag);
             check(field<int>(o.sys, 0x30) != 2, "no self removal after the stall" + tag);
+            // Stall longer than the peer timeout: the peers heard no pulse for longer than their timeout and
+            // removed this PC. No shift; the native check removes the stale peer at once, as in vanilla.
+            World l; setup(l, vtable, &service);
+            check(frame(l, base, base - 1000) == 0, "long stall: before" + tag);
+            rf::multiplayer_event_log::set_sink_for_testing(capture);
+            events.clear();
+            // The own player stays: in the game the post-stall send refreshes it by synchronous loopback before
+            // the gate (frame() models that); this checks that the hook does not touch it.
+            check(frame(l, base + 25000, field<unsigned>(l.players[1], 0xa0)) == 1 && !local_timed_out,
+                  "long stall: stale peer removed natively, own player kept" + tag);
+            check(field<unsigned>(l.players[1], 0xa0) == base + 25000 - 20000 - 1, "long stall: remote marked expired, not shifted" + tag);
+            check(field<unsigned>(l.players[0], 0xa0) == base + 25000, "long stall: own pulse untouched" + tag);
+            check(events.size() == 1 && events[0].find("exceeds the peer timeout") != std::string::npos,
+                  "long stall: event line" + tag + (events.empty() ? std::string() : ": " + events[0]));
+            // Stall below the timeout, but the last own pulse went out 3.5 s before it: the silence (20.5 s)
+            // exceeds the timeout, so the peers removed this PC, while the peer's own age here (17.5 s) is
+            // still below it. The peer must be removed anyway, or this PC would wait for it for good.
+            World x; setup(x, vtable, &service);
+            check(frame(x, base, base - 500, base - 3500) == 0, "window: before, last own send 3.5 s ago" + tag);
+            check(frame(x, base + 17000, field<unsigned>(x.players[1], 0xa0)) == 1 && !local_timed_out,
+                  "window: peer removed although its own age is below the timeout" + tag);
+            // Boundary: silence exactly at the timeout still counts as kept by the peers (native uses '>').
+            World m; setup(m, vtable, &service);
+            check(frame(m, base, base - 1000) == 0, "boundary stall: before" + tag);
+            check(frame(m, base + 20000, field<unsigned>(m.players[1], 0xa0)) == 0, "boundary stall: shifted, nobody removed" + tag);
+            rf::multiplayer_event_log::set_sink_for_testing(nullptr);
             // Timeouts disabled natively stay disabled.
             World d; setup(d, vtable, &service);
             allow = 0;
             check(frame(d, base, base - 1000) == -1 && frame(d, base + 25000, base) == -1, "disabled timeouts" + tag);
             allow = 0x40;
-            passed += 6;
+            passed += 9;
         }
         hooks.remove("tick_wrap");
         hooks.remove("stall_guard");
