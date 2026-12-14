@@ -1,5 +1,31 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
+#if __has_include(<RoNFixes/command_packages.h>)
+#include <RoNFixes/command_packages.h>
+#else
+// The pinned baseline SDK predates this additive export. Keep the V1 layout
+// here until that dependency is updated, and resolve the service at runtime.
+#define RONMODBASE_SUBSCRIBE_COMMAND_PACKAGES_V1_EXPORT "RoNModBaseSubscribeCommandPackagesV1"
+struct RONModBaseCommandPackageV1 {
+    std::uint32_t size;
+    std::int32_t frame;
+    std::uint32_t stamp;
+    std::int32_t player;
+    const void* native_package;
+    const std::uint8_t* payload;
+    std::uint32_t payload_size;
+};
+using RONModBaseOnCommandPackageV1Fn = void (__stdcall *)(const RONModBaseCommandPackageV1*);
+struct RONModBaseCommandPackageSubscriberV1 {
+    std::uint32_t size;
+    RONModBaseOnCommandPackageV1Fn before;
+    RONModBaseOnCommandPackageV1Fn after;
+    const RoNFixesHookV1* companion_hooks;
+    std::uint32_t companion_count;
+};
+using RONModBaseSubscribeCommandPackagesV1Fn = std::uint32_t (__stdcall *)(
+    const RONModBaseCommandPackageSubscriberV1*, RONModBaseHookConflictV1*);
+#endif
 #include <cstring>
 #include <unordered_map>
 #include <vector>
@@ -67,10 +93,19 @@ const std::uint8_t* prepare(const std::uint8_t* package, std::uint16_t key, cons
     return working;
 }
 
-void on_process_all(safetyhook::Context& context) {
+void remember_received(const void* package) {
+    const auto address = reinterpret_cast<std::uintptr_t>(package);
     const auto first = image_base + fifos_rva;
-    if (context.ecx >= first && context.ecx < first + 8 * fifo_stride)
-        remember(reinterpret_cast<const std::uint8_t*>(context.ecx));
+    if (address >= first && address < first + 8 * fifo_stride)
+        remember(static_cast<const std::uint8_t*>(package));
+}
+
+void on_process_all(safetyhook::Context& context) {
+    remember_received(reinterpret_cast<const void*>(context.ecx));
+}
+
+void __stdcall before_package(const RONModBaseCommandPackageV1* event) {
+    remember_received(event->native_package);
 }
 
 void on_resend_send(safetyhook::Context& context) {
@@ -93,6 +128,18 @@ void on_resend_send(safetyhook::Context& context) {
     multiplayer_event_log::write(resend_log, "multiplayer_drop_resend",
                                  "resending slot %u with original payloads; first stamp=%u size=%u from %s",
                                  slot, u32(package, 0), size, source);
+}
+
+void reset(std::uintptr_t base) {
+    image_base = base;
+    copies.clear();
+    resend_log.reset();
+    burst_slot = 0xffffffffu;
+}
+
+HookRequest resend_plan() {
+    return {"drop_resend_prepare", resend_send_call_rva, {0xe8, 0x96, 0x9d, 0xff, 0xff},
+            HookKind::mid_hook, reinterpret_cast<void*>(on_resend_send)};
 }
 }
 
@@ -119,15 +166,26 @@ std::vector<HookRequest> hooks(const BuildIdentity&) {
 }
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
-    image_base = base;
-    copies.clear();
-    resend_log.reset();
-    burst_slot = 0xffffffffu;
+    reset(base);
     return {
         {"drop_resend_remember", process_all_rva, {0x53, 0x8b, 0xdc, 0x83, 0xec, 0x08}, HookKind::mid_hook,
          reinterpret_cast<void*>(on_process_all)},
-        {"drop_resend_prepare", resend_send_call_rva, {0xe8, 0x96, 0x9d, 0xff, 0xff}, HookKind::mid_hook,
-         reinterpret_cast<void*>(on_resend_send)},
+        resend_plan(),
     };
+}
+
+std::optional<std::uint32_t> subscribe_shared(std::uintptr_t base, RONModBaseHookConflictV1* conflict) {
+    const auto host = GetModuleHandleW(L"RONModBase.dll");
+    if (!host) return std::nullopt;
+    const auto subscribe = reinterpret_cast<RONModBaseSubscribeCommandPackagesV1Fn>(
+        GetProcAddress(host, RONMODBASE_SUBSCRIBE_COMMAND_PACKAGES_V1_EXPORT));
+    if (!subscribe) return std::nullopt;
+    reset(base);
+    const auto plan = resend_plan();
+    const RoNFixesHookV1 companion{sizeof(companion), reinterpret_cast<void*>(base), plan.rva, plan.name.c_str(),
+        "multiplayer_drop_resend", plan.expected.data(), static_cast<std::uint32_t>(plan.expected.size()),
+        RF_HOOK_MID, plan.destination, nullptr};
+    const RONModBaseCommandPackageSubscriberV1 observer{sizeof(observer), before_package, nullptr, &companion, 1};
+    return subscribe(&observer, conflict);
 }
 }

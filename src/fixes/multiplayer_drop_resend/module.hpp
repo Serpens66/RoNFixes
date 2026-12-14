@@ -1,6 +1,8 @@
 #pragma once
 #include "core/module.hpp"
+#include <RoNFixes/hook_groups.h>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace rf::multiplayer_drop_resend {
@@ -15,6 +17,8 @@ void apply_wire_key(std::span<std::uint8_t> payload, std::uint16_t key);
 ModuleCheck check(const BuildIdentity&);
 std::vector<HookRequest> hooks(const BuildIdentity&);
 std::vector<HookRequest> hooks_at(std::uintptr_t base);
+// No value means the running host does not export the shared service.
+std::optional<std::uint32_t> subscribe_shared(std::uintptr_t base, RONModBaseHookConflictV1* conflict);
 
 // Testing seams: the two hook bodies on explicit packages.
 void remember_for_testing(const std::uint8_t* package);

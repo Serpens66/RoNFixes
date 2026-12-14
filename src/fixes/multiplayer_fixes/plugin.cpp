@@ -169,6 +169,20 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             return check.status;
         }
         try {
+            if (std::string_view(module.id) == "multiplayer_drop_resend") {
+                RONModBaseHookConflictV1 conflict{};
+                const auto shared = multiplayer_drop_resend::subscribe_shared(reinterpret_cast<std::uintptr_t>(host),
+                                                                              &conflict);
+                if (shared) {
+                    if (*shared == RONMODBASE_HOOK_GROUP_OK) snapshot.mark_active(module.id);
+                    else if (*shared == RONMODBASE_HOOK_GROUP_CONFLICT)
+                        log.write(std::string("multiplayer_drop_resend: shared registration conflicts with ") +
+                                  conflict.owner.owner);
+                    else
+                        log.write("multiplayer_drop_resend: shared registration unavailable");
+                    continue;
+                }
+            }
             add_game_plan(module.id, module.hooks(identity));
         } catch (const std::exception& ex) {
             log.write("Hook preflight rejected " + std::string(module.id) + " in "
