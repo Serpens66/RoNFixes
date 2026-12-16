@@ -1,5 +1,15 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
+#if __has_include(<RoNFixes/command_packages.h>)
+#include <RoNFixes/command_packages.h>
+#endif
+#ifndef RONMODBASE_REQUEST_SENT_GROUP_CACHE_V1_EXPORT
+// Older pinned SDKs do not declare this additive service. Resolve its unchanged
+// V1 signature at runtime while retaining their standalone legacy build.
+#define RONMODBASE_REQUEST_SENT_GROUP_CACHE_V1_EXPORT "RoNModBaseRequestSentGroupCacheV1"
+using RONModBaseRequestSentGroupCacheV1Fn = std::uint32_t (__stdcall *)(RONModBaseHookConflictV1*);
+#endif
+#include <bit>
 #include <cstring>
 
 // CommandPackage::add_group (EE 2024 EXE, RVA 0x54bb60) sends a group as "0,0,who" when it equals the
@@ -64,6 +74,23 @@ int __fastcall add_group(void* package, void*, void* group) {
 }
 
 void set_original_for_testing(void* original) { original_add_group = original; }
+
+std::optional<std::uint32_t> request_shared_from_host(void* host, RONModBaseHookConflictV1* conflict) {
+    if (!host) return std::nullopt;
+    const auto request = reinterpret_cast<RONModBaseRequestSentGroupCacheV1Fn>(
+        GetProcAddress(static_cast<HMODULE>(host), RONMODBASE_REQUEST_SENT_GROUP_CACHE_V1_EXPORT));
+    if (!request) return std::nullopt;
+    // A present service is authoritative; refusal must not trigger a private hook.
+    return request(conflict);
+}
+
+std::optional<std::uint32_t> request_shared(const RoNFixesPluginHostV1& host, RONModBaseHookConflictV1* conflict) {
+    HMODULE provider{};
+    if (!host.feature_enabled || !GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            std::bit_cast<LPCWSTR>(host.feature_enabled), &provider)) return std::nullopt;
+    return request_shared_from_host(provider, conflict);
+}
 
 ModuleCheck check(const BuildIdentity& identity) {
     return is_ee2024(identity) ? ModuleCheck{Status::ok, "Keep the sent group cache when add_group adds nothing"}

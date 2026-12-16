@@ -14,9 +14,58 @@
 #include <string>
 #include <vector>
 
+#pragma comment(linker, "/EXPORT:RoNModBaseRequestSentGroupCacheV1=_FixtureSentGroupCache@4")
+namespace {
+std::uint32_t shared_status{};
+unsigned shared_calls{};
+RONModBaseHookConflictV1* observed_conflict{};
+}
+extern "C" std::uint32_t __stdcall FixtureSentGroupCache(RONModBaseHookConflictV1* conflict) {
+    ++shared_calls;
+    observed_conflict = conflict;
+    if (conflict) {
+        *conflict = {};
+        if (shared_status == RONMODBASE_HOOK_GROUP_CONFLICT)
+            std::memcpy(conflict->owner.owner, "fixture-group-owner", sizeof("fixture-group-owner"));
+    }
+    return shared_status;
+}
+
 namespace {
 using byte = unsigned char;
 void check(bool ok, const std::string& what) { if (!ok) throw std::runtime_error(what); }
+
+std::uint32_t __stdcall shared_feature_enabled(void*, const char*) { return 0; }
+
+void verify_shared_request() {
+    namespace cache = rf::multiplayer_group_cache;
+    RONModBaseHookConflictV1 conflict{};
+    conflict.owner.owner[0] = '?';
+    check(!cache::request_shared_from_host(nullptr, &conflict), "Missing host keeps the legacy path");
+    const auto system = GetModuleHandleW(L"kernel32.dll");
+    check(system && !cache::request_shared_from_host(system, &conflict),
+          "An older provider without the additive export keeps the legacy path");
+    check(!shared_calls && conflict.owner.owner[0] == '?', "Absent services do not alter conflict output");
+    RoNFixesPluginHostV1 host{};
+    check(!cache::request_shared(host, &conflict), "A missing host callback cannot select a shared provider");
+    host.size = sizeof(host);
+    host.feature_enabled = shared_feature_enabled;
+    // Resolve the EXE hosting this callback, rather than a hard-coded DLL filename.
+    for (const std::uint32_t status : {RONMODBASE_HOOK_GROUP_OK, RONMODBASE_HOOK_GROUP_REFUSED,
+                              RONMODBASE_HOOK_GROUP_CONFLICT, RONMODBASE_HOOK_GROUP_UNAVAILABLE}) {
+        shared_status = status;
+        const auto calls = shared_calls;
+        const auto result = cache::request_shared(host, &conflict);
+        check(result.has_value() && *result == status && shared_calls == calls + 1 && observed_conflict == &conflict,
+              "Every present-service status is retained, including OK zero, without authorizing legacy fallback");
+        if (status == RONMODBASE_HOOK_GROUP_CONFLICT)
+            check(std::string(conflict.owner.owner) == "fixture-group-owner", "Preserve the host's earlier owner");
+    }
+    shared_status = RONMODBASE_HOOK_GROUP_OK;
+    check(cache::request_shared(host, nullptr) == static_cast<std::uint32_t>(RONMODBASE_HOOK_GROUP_OK) && observed_conflict == nullptr,
+          "The shared request permits an omitted conflict result");
+    std::cout << "PASS shared group cache: callback provider, missing host/export and all SDK results\n";
+}
 
 // Fake image holding the four cache globals at their RVAs.
 byte* image;
@@ -149,6 +198,7 @@ void run_binary(const std::filesystem::path& exe) {
 
 int main(int argc, char** argv) {
     try {
+        verify_shared_request();
         image = static_cast<byte*>(VirtualAlloc(nullptr, 0x8c1000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
         check(image != nullptr, "fake image");
         rf::multiplayer_group_cache::hooks_at(reinterpret_cast<std::uintptr_t>(image));

@@ -169,6 +169,22 @@ Status Prepared::prepare(const RoNFixesPluginHostV1& plugin_host, const BuildIde
             return check.status;
         }
         try {
+            if (std::string_view(module.id) == "multiplayer_group_cache") {
+                RONModBaseHookConflictV1 conflict{};
+                const auto shared = multiplayer_group_cache::request_shared(plugin_host, &conflict);
+                if (shared) {
+                    if (*shared == RONMODBASE_HOOK_GROUP_OK) {
+                        snapshot.mark_active(module.id);
+                        log.write("multiplayer_group_cache: using shared sent-group cache service");
+                    } else if (*shared == RONMODBASE_HOOK_GROUP_CONFLICT)
+                        log.write(std::string("multiplayer_group_cache: shared registration conflicts with ") +
+                                  conflict.owner.owner);
+                    else
+                        log.write("multiplayer_group_cache: shared registration unavailable (status " +
+                                  std::to_string(*shared) + ")");
+                    continue;
+                }
+            }
             if (std::string_view(module.id) == "multiplayer_drop_resend") {
                 RONModBaseHookConflictV1 conflict{};
                 const auto shared = multiplayer_drop_resend::subscribe_shared(reinterpret_cast<std::uintptr_t>(host),

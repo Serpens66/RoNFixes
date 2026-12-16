@@ -55,7 +55,7 @@ __declspec(naked)void publication_entry(){__asm {
 }}
 }
 bool supported_net(const BuildIdentity& i){return i.machine==IMAGE_FILE_MACHINE_I386&&i.sha256=="d716caafa565fbe9a914ae912b981573d14e7fa19efb73d500bbd5016de6ab60"&&i.guid=="51c234a4-72ac-40a1-9c6e-752f236961d7"&&i.age==1;}
-bool supported_rise(const BuildIdentity& i){return i.machine==IMAGE_FILE_MACHINE_I386&&i.sha256=="30478a44b577cb11ebcbbbf53d3e93ba02fd2aacf3bdefa6552c9b6449625079"&&i.guid=="51d4f219-61c6-4f84-9d5b-c3361b0d291f"&&i.age==1;}
+bool supported_rise(const BuildIdentity& i){return is_ee2024(i);}
 std::vector<HookRequest> net_hooks_at(std::uintptr_t base){
  std::vector<unsigned char> load_free{0x8b,0x1d,0,0,0,0};auto address=static_cast<std::uint32_t>(base+0x6f210);std::memcpy(load_free.data()+2,&address,4);
  return {

@@ -1,6 +1,7 @@
 #include "fixes/multiplayer_host_roles/module.hpp"
 #include <windows.h>
 #include <cstring>
+#include <array>
 #include <iostream>
 #include <stdexcept>
 using byte=unsigned char;byte* rise;byte* net;unsigned mode,host_calls,assign_calls,destroyed;
@@ -11,7 +12,27 @@ void __fastcall host(void*,void*,void*){++host_calls;if(mode==1)throw 101;}
 void* __fastcall assign(void* out,void*,void* src){++assign_calls;if(mode==2)throw 102;std::memcpy(out,src,0xd0);return out;}
 struct Guard{~Guard(){++destroyed;}};
 __declspec(noinline) void invoke(void* dest,void* src){Guard g;reinterpret_cast<void*(__thiscall*)(void*,void*)>(rise+0x4ac5d)(dest,src);}
+void verify_supported_identities() {
+ const std::array hashes{rf::ee2024_hash
+#ifdef RONMODBASE_EE2024_LAA_IDENTITY_V1
+  , rf::ee2024_laa_hash
+#endif
+ };
+ for (const auto* hash : hashes) {
+  const rf::BuildIdentity known{hash, rf::ee2024_guid, 1, IMAGE_FILE_MACHINE_I386};
+  require(rf::multiplayer_host_roles::supported_rise(known));
+  for (int fault = 0; fault < 4; ++fault) {
+   auto bad = known;
+   if (fault == 0) bad.machine = 0;
+   if (fault == 1) bad.sha256 = std::string(64, '0');
+   if (fault == 2) bad.guid = "wrong";
+   if (fault == 3) ++bad.age;
+   require(!rf::multiplayer_host_roles::supported_rise(bad));
+  }
+ }
+}
 int main(){
+ verify_supported_identities();
  SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
  rise=static_cast<byte*>(VirtualAlloc(nullptr,0x600000,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));
  net=static_cast<byte*>(VirtualAlloc(nullptr,0x30000,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));require(rise&&net);
