@@ -11,7 +11,7 @@ cmake --preset windows-x86 '-DRONMODBASE_SOURCE_DIR=D:/source/RONModBase'
 cmake --build --preset windows-x86
 ctest --preset windows-x86 --parallel 1
 cmake --install build/windows-x86 --config RelWithDebInfo --prefix out/add-on
-python scripts/package_release.py --install-directory out/add-on --version 0.2.0 --output out/release
+python scripts/package_release.py --install-directory out/add-on --version 0.3.0 --output out/release
 ~~~
 
 The staging directory contains the profiles, plugin DLLs, documentation and licenses. The packager creates one ZIP for Windows and Proton. Extract it under `patch-mods` in a RONModBase installation and enable it in the Mod Manager. [Test profiles](Validation.md#test-profiles).
@@ -19,7 +19,7 @@ The staging directory contains the profiles, plugin DLLs, documentation and lice
 To stage the loose Workshop payload from the same build, use `--workshop-dir` in place of `--output`.
 
 ~~~powershell
-python scripts/package_release.py --install-directory out/add-on --version 0.2.0 --workshop-dir out/workshop
+python scripts/package_release.py --install-directory out/add-on --version 0.3.0 --workshop-dir out/workshop
 ~~~
 
 Upload the resulting folder using the [RONModBase Workshop guide](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md#author-a-native-package). The packager derives the native manifest from the standard RoNFixes profile and includes DLLs and licenses. Workshop subscribers start with the RONModBase profile.
@@ -37,7 +37,7 @@ cmake --preset windows-x86 '-DRONMODBASE_SOURCE_DIR=D:/source/RONModBase'
 cmake --build --preset windows-x86
 ctest --preset windows-x86 --parallel 1
 cmake --install build/windows-x86 --config RelWithDebInfo --prefix out/add-on
-python scripts/package_release.py --install-directory out/add-on --version 0.2.0 --output out/release
+python scripts/package_release.py --install-directory out/add-on --version 0.3.0 --output out/release
 ~~~
 
 Das Staging-Verzeichnis enthält Profile, Plugin-DLLs, Dokumentation und Lizenzen. Das Werkzeug erzeugt ein ZIP für Windows und Proton. Entpacke es dort in `patch-mods` und aktiviere es im Mod-Manager. [Testprofile](Validation.md#testprofile).
