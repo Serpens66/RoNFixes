@@ -8,6 +8,8 @@ This guide covers the June 2024 edition, Steam build `14787288`. The linked cont
 
 ## Creation attempts and the Party client
 
+A confirmed game-lobby clear releases the bridge's entity strings and weak client reservations through the cleared generation. Stop and destruction retire all remaining generations for that service. The [rollback controller](../src/fixes/multiplayer_creation_attempt/controller.cpp) keeps submitted SDK contexts separately. A late leave completion cannot clear a new lobby that reused the same handle. [Reuse and stress tests](../tests/thread_bound_tests.cpp)
+
 `multiplayer_lifecycle` combines [Creation Attempt](../src/fixes/multiplayer_creation_attempt/), [Close Guard](../src/fixes/multiplayer_close_guard/) and [Create Failure Stop](../src/fixes/multiplayer_create_failure_stop/). `lifecycle_hooks_at` supplies the combined plan. It requires the matching `CrossplayProxy.dll` and PlayFab binary and the verified import/export path for `PFLobbyLeave`. The bootstrap prepares the hook plans and pins the proxy and SDK for the life of the process. The lifecycle manager binds itself to the game thread on the first native Create root call. [Runtime integration](../src/fixes/multiplayer_fixes/plugin.cpp).
 
 - **Callback identity.** Native callback copies share an attempt generation. The registry tracks identity separately from callback association. Only a successful SDK return binds the handle and retains identifying data for a possible rollback. Native callback arguments, destructors and exceptions stay on their original invocation path. [Native fixtures](../tests/creation_callbacks_tests.cpp).
@@ -55,6 +57,8 @@ For live multiplayer, refer to the package, enabled switches, game build and con
 Geltungsbereich ist EE Juni 2024, Steam-Build `14787288`. Die verlinkten Verträge, Quellen und Testprogramme befinden sich im Checkout. Die folgenden Schalter sind ohne Eintrag aus; die mitgelieferte `RoNFixes.ini` schaltet sie ein. Der native Code und die Build-Verträge befinden sich im jeweiligen Fixordner und in der [Runtime-Zusammensetzung](../src/fixes/multiplayer_fixes/plugin.cpp). Die [Architektur](Architecture.md) beschreibt die gemeinsame Byteprüfung, Installation und Rücknahme.
 
 ## Erstellungsversuch und Party-Client
+
+Nach dem bestätigten Leeren der Spiellobby gibt die Bridge die Identitätsdaten und schwachen Client-Referenzen bis zur betroffenen Generation frei. Beim Sitzungsende oder der Zerstörung des Dienstes folgen dessen übrige Generationen. Der [Rollback-Controller](../src/fixes/multiplayer_creation_attempt/controller.cpp) behält eingereichte SDK-Kontexte separat. Ein verspäteter Abschluss des Austritts kann eine neue Lobby mit demselben Handle nicht erneut leeren. [Belastungstest](../tests/thread_bound_tests.cpp)
 
 `multiplayer_lifecycle` besteht aus [Creation Attempt](../src/fixes/multiplayer_creation_attempt/), [Close Guard](../src/fixes/multiplayer_close_guard/) und [Create Failure Stop](../src/fixes/multiplayer_create_failure_stop/). `lifecycle_hooks_at` liefert den gemeinsamen Satz. Voraussetzung sind das passende `CrossplayProxy.dll`- und PlayFab-Binärabbild und der bestätigte Import-/Exportpfad für `PFLobbyLeave`. Der Bootstrap richtet die Hook-Pläne ein und bindet Proxy und SDK an die Prozesslebensdauer. Die Lebensdauerverwaltung bindet sich anschließend beim ersten nativen Create-Root an den Spielthread. [Runtime-Einbindung](../src/fixes/multiplayer_fixes/plugin.cpp).
 

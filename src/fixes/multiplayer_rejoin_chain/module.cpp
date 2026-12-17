@@ -1,53 +1,98 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
-#include <chrono>
 #include <cstring>
+#include <mutex>
 
-// CrossplayProxy starts the in-game Party rejoin from the failed-connection callback (lambda_5,
-// proxy 0x235f0), which runs every time the network enters the Disconnected state. A failed attempt
-// enters Disconnected again, so lambda_5 resets the loss time (0x2364c) and schedules another chain of
-// attempts (0x2365f) next to the one the failure callback already schedules: the 60 s window restarts
-// after every failure and the chains multiply. This hook skips that path while a rejoin is running.
-// A stale flag from an earlier session (vanilla never clears it on reset) is recognised by its loss time
-// outside the window, so the first rejoin of a new outage is unaffected. Local: only this PC's attempts.
-// Effect: the 60 s rejoin window counts from the first loss, after which PartyNetworkRejoin gives up and
-// disconnects for good (vanilla kept retrying because every failure reset the loss time). Residual case
-// without multiplayer_rejoin_guard: a chain that ends without a result callback can leave the flag set,
-// so a new loss within 60 s of the old one starts no rejoin; the guard clears the flag on reset.
 namespace rf::multiplayer_rejoin_chain {
 namespace {
-std::uintptr_t proxy_base;
+std::uintptr_t proxy_base, native_rejoin, cleanup;
 multiplayer_event_log::Budget chain_log{16};
+Outage outage;
+std::mutex outage_mutex;
 
-void skip_running_rejoin(safetyhook::Context& context) {
-    // ESI = CrossPlayService; +0x278 window (ns), +0x280 loss time (steady_clock ns), +0x288 reconnecting.
-    const auto service = context.esi;
-    std::uint8_t reconnecting;
-    std::int64_t window, loss;
-    std::memcpy(&reconnecting, reinterpret_cast<const void*>(service + 0x288), 1);
-    std::memcpy(&window, reinterpret_cast<const void*>(service + 0x278), 8);
-    std::memcpy(&loss, reinterpret_cast<const void*>(service + 0x280), 8);
-    // MSVC steady_clock is the same QueryPerformanceCounter based clock the proxy stored.
-    const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
-    if (!rejoin_running(reconnecting, loss, window, now)) return;
-    context.eip = proxy_base + 0x23664;   // pop esi ; epilogue
-    multiplayer_event_log::write(chain_log, "multiplayer_rejoin_chain",
-                                 "rejoin already running; kept the first loss time (%lld ms ago, window %lld ms)",
-                                 static_cast<long long>((now - loss) / 1000000), static_cast<long long>(window / 1000000));
-}
+template<class T> T read(std::uintptr_t address) noexcept {
+    T value;
+    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof value);
+    return value;
 }
 
-bool rejoin_running(std::uint8_t reconnecting, std::int64_t loss, std::int64_t window, std::int64_t now) {
-    return reconnecting == 1 && window > 0 && now >= loss && now - loss < window;
+Connection current(std::uintptr_t service) noexcept {
+    return {service, read<std::uintptr_t>(service + 0x208), read<std::uintptr_t>(service + 0x20c),
+            read<std::uintptr_t>(service + 0x734)};
+}
+
+void disconnected(safetyhook::Context& c) {
+    // The proxy can announce Disconnected again even after the last failed result.
+    // Keep ownership through native timeout cleanup until success or connection retirement.
+    bool first;
+    {
+        std::scoped_lock lock(outage_mutex);
+        first = outage.begin(current(c.esi));
+    }
+    if (!first) {
+        c.eip = proxy_base + 0x23664;
+        multiplayer_event_log::write(chain_log, "multiplayer_rejoin_chain", "kept first loss time");
+    }
+}
+
+void completed(safetyhook::Context& c) { std::scoped_lock lock(outage_mutex); outage.reset(c.edi); }
+void stopping(safetyhook::Context& c) { std::scoped_lock lock(outage_mutex); outage.reset(c.esi); }
+void resetting(safetyhook::Context& c) { std::scoped_lock lock(outage_mutex); outage.reset(c.ecx - 0x208); }
+
+void before_schedule(safetyhook::Context& c) {
+    // The original unsigned low-word comparison accepts equality. At this point
+    // both timestamps are still intact and no scheduler objects have been built.
+    if (read<std::int64_t>(c.ebp - 0x30) >= read<std::int64_t>(c.ebp - 0x38))
+        c.eip = proxy_base + 0x1facb;
+}
+
+// Run native timeout cleanup outside the mid-hook callback, on the original
+// retry frame. No Join arguments were pushed. The proxy still owns the result
+// callable, so return through its normal destruction path.
+__declspec(naked) void expire() {
+    __asm {
+        mov ecx, [edi+4]
+        call dword ptr [native_rejoin]
+        jmp dword ptr [cleanup]
+    }
+}
+
+void before_join(safetyhook::Context& c) {
+    const auto service = read<std::uintptr_t>(c.edi + 4);
+    bool active;
+    {
+        std::scoped_lock lock(outage_mutex);
+        active = outage.matches(current(service));
+    }
+    if (!active || !read<std::uint8_t>(service + 0x288)) {
+        c.eip = cleanup;
+        return;
+    }
+    // Read the same steady clock as the scheduler, including its rounding.
+    std::int64_t now{};
+    reinterpret_cast<std::int64_t* (__cdecl*)(std::int64_t*)>(proxy_base + 0x129c0)(&now);
+    if (!can_start(read<std::int64_t>(service + 0x280), read<std::int64_t>(service + 0x278), now)) {
+        c.eip = reinterpret_cast<std::uintptr_t>(expire);
+        multiplayer_event_log::write(chain_log, "multiplayer_rejoin_chain", "queued retry reached deadline");
+    }
+}
 }
 
 bool supported(const BuildIdentity& identity) { return is_ee2024_proxy(identity); }
 
 std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     proxy_base = base;
+    native_rejoin = base + 0x1fa40;
+    cleanup = base + 0x23348;
+    outage = {};
     chain_log.reset();
-    // lea eax,[esp+8] ; push eax  (start of the "lock == 1, no countdown" rejoin path)
-    return {{"rejoin_chain_lambda5", 0x23638, {0x8d, 0x44, 0x24, 0x08, 0x50}, HookKind::mid_hook,
-             reinterpret_cast<void*>(skip_running_rejoin)}};
+    return {
+        {"rejoin_chain_lambda5", 0x23638, {0x8d,0x44,0x24,0x08,0x50}, HookKind::mid_hook, reinterpret_cast<void*>(disconnected)},
+        {"rejoin_chain_schedule", 0x1fb89, {0x8d,0x45,0x98,0xc7,0x45,0xd0,0x0a,0,0,0}, HookKind::mid_hook, reinterpret_cast<void*>(before_schedule)},
+        {"rejoin_chain_submit", 0x23335, {0x8b,0x47,0x04,0x8d,0x55,0xc8}, HookKind::mid_hook, reinterpret_cast<void*>(before_join)},
+        {"rejoin_chain_success", 0x1fcb2, {0xc6,0x87,0x88,0x02,0,0,0}, HookKind::mid_hook, reinterpret_cast<void*>(completed)},
+        {"rejoin_chain_stop", 0x14d8e, {0x83,0xc8,0xff,0x8b,0xbe,0x0c,0x02,0,0}, HookKind::mid_hook, reinterpret_cast<void*>(stopping)},
+        {"rejoin_chain_reset", 0x203ba, {0x8b,0x39,0x85,0xff,0x0f,0x84,0x86,0,0,0}, HookKind::mid_hook, reinterpret_cast<void*>(resetting)}
+    };
 }
 }

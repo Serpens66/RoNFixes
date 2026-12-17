@@ -16,17 +16,27 @@ bool CreationBridge::retired(const Identity& attempt) const noexcept {
     auto it=roots_.find(attempt->service);
     return it!=roots_.end() && attempt->generation<=it->second.retired_through;
 }
+void CreationBridge::release_through(std::uintptr_t service,std::uint64_t generation) {
+    // The generation fence rejects late callbacks before any service access.
+    // Submitted SDK keys have independent storage in the rollback controller.
+    auto& root=roots_[service];
+    if(generation>root.latest)root.latest=generation;
+    if(generation>root.retired_through)root.retired_through=generation;
+    std::erase_if(bindings_,[service,generation](const auto& entry) {
+        const auto& attempt=entry.second.attempt;
+        return attempt->service==service && attempt->generation<=generation;
+    });
+}
 void CreationBridge::retiring(std::uintptr_t service) noexcept {
     if(!on_thread() || !service)return;
     try {
         auto& root=roots_[service];
-        for(auto& [key,binding]:bindings_) {
+        for(const auto& [key,binding]:bindings_) {
             (void)key;
             if(binding.attempt->service!=service)continue;
-            binding.retired=true;
             if(binding.attempt->generation>root.latest)root.latest=binding.attempt->generation;
         }
-        root.retired_through=root.latest;
+        release_through(service,root.latest);
         controller_.retire_service(service);
     }catch(...){rf::latch_runtime_failure(healthy_,"creation_bridge",__func__);}
 }
@@ -35,7 +45,7 @@ bool CreationBridge::accepts(const Identity& attempt) noexcept {
     if(retired(attempt))return false;
     auto it=bindings_.find(attempt.get());
     if(it==bindings_.end())return true; // Immediate SDK failure has no owned lobby yet.
-    if(it->second.requested || it->second.retired)return false;
+    if(it->second.requested)return false;
     for(const auto& [key,other]:bindings_) {
         (void)key;
         if(other.attempt->service==attempt->service && other.attempt->generation>attempt->generation)return false;
@@ -57,9 +67,10 @@ void CreationBridge::cleared(const Identity& attempt) noexcept {
     if(!on_thread() || !attempt || retired(attempt))return;
     try {
         if(!*reinterpret_cast<const std::uintptr_t*>(attempt->service+0x2c8+0x46c)) {
-            auto it=bindings_.find(attempt.get());
-            if(it!=bindings_.end())it->second.retired=true;
+            // Only a successful game-lobby clear retires this generation.
+            // A newer Create may already have started inside the native call.
             controller_.cache_cleared(attempt);
+            if(bindings_.contains(attempt.get()))release_through(attempt->service,attempt->generation);
         }
     }catch(...){rf::latch_runtime_failure(healthy_,"creation_bridge",__func__);}
 }
@@ -84,7 +95,7 @@ void CreationBridge::bound(const Identity& attempt,const EntityKey* key) noexcep
     try {
         if(!attempt || !key || !key->id || !key->type || !*key->id || !*key->type) {rf::latch_runtime_failure(healthy_,"creation_bridge",__func__);return;}
         if(bindings_.contains(attempt.get()))return;
-        Binding binding{attempt,key->id,key->type,false,{},false};
+        Binding binding{attempt,key->id,key->type,false,{}};
         auto [it,inserted]=bindings_.emplace(attempt.get(),std::move(binding));
         if(!inserted || !controller_.bind(attempt)) {bindings_.erase(attempt.get());rf::latch_runtime_failure(healthy_,"creation_bridge",__func__);}
     }catch(...){rf::latch_runtime_failure(healthy_,"creation_bridge",__func__);}
@@ -113,14 +124,16 @@ void CreationBridge::creation_failed(const Identity& attempt) noexcept {
     if(!on_thread() || !attempt || retired(attempt))return;
     try {
         auto it=bindings_.find(attempt.get());
-        if(it==bindings_.end() || it->second.requested || it->second.retired)return;
+        if(it==bindings_.end() || it->second.requested)return;
         // Latch before calling SDK: duplicate or reentrant failure is not a retry.
-        auto& binding=it->second; // References survive rehash during a native callback.
-        binding.requested=true;
-        last_network_=reset_network(binding);
+        it->second.requested=true;
+        last_network_=reset_network(it->second);
         // Native Reset may reenter StopSession or destroy the service.
         if(!healthy_.load() || retired(attempt))return;
-        last_request_=controller_.request(attempt,binding.id,binding.type);
+        // Reset can also bind another generation and rehash the map.
+        auto current=bindings_.find(attempt.get());
+        if(current==bindings_.end())return;
+        last_request_=controller_.request(attempt,current->second.id,current->second.type);
     }catch(...){rf::latch_runtime_failure(healthy_,"creation_bridge",__func__);}
 }
 void CreationBridge::event(std::uintptr_t proxy,const std::uintptr_t* change) noexcept {

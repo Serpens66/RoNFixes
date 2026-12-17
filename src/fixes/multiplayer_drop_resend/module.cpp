@@ -1,31 +1,7 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
-#if __has_include(<RoNFixes/command_packages.h>)
+#include "../host_provider.hpp"
 #include <RoNFixes/command_packages.h>
-#else
-// The pinned baseline SDK predates this additive export. Keep the V1 layout
-// here until that dependency is updated, and resolve the service at runtime.
-#define RONMODBASE_SUBSCRIBE_COMMAND_PACKAGES_V1_EXPORT "RoNModBaseSubscribeCommandPackagesV1"
-struct RONModBaseCommandPackageV1 {
-    std::uint32_t size;
-    std::int32_t frame;
-    std::uint32_t stamp;
-    std::int32_t player;
-    const void* native_package;
-    const std::uint8_t* payload;
-    std::uint32_t payload_size;
-};
-using RONModBaseOnCommandPackageV1Fn = void (__stdcall *)(const RONModBaseCommandPackageV1*);
-struct RONModBaseCommandPackageSubscriberV1 {
-    std::uint32_t size;
-    RONModBaseOnCommandPackageV1Fn before;
-    RONModBaseOnCommandPackageV1Fn after;
-    const RoNFixesHookV1* companion_hooks;
-    std::uint32_t companion_count;
-};
-using RONModBaseSubscribeCommandPackagesV1Fn = std::uint32_t (__stdcall *)(
-    const RONModBaseCommandPackageSubscriberV1*, RONModBaseHookConflictV1*);
-#endif
 #include <cstring>
 #include <unordered_map>
 #include <vector>
@@ -174,8 +150,8 @@ std::vector<HookRequest> hooks_at(std::uintptr_t base) {
     };
 }
 
-std::optional<std::uint32_t> subscribe_shared(std::uintptr_t base, RONModBaseHookConflictV1* conflict) {
-    const auto host = GetModuleHandleW(L"RONModBase.dll");
+std::optional<std::uint32_t> subscribe_shared(const RoNFixesPluginHostV1& api, std::uintptr_t base, RONModBaseHookConflictV1* conflict) {
+    const auto host = host_provider(api);
     if (!host) return std::nullopt;
     const auto subscribe = reinterpret_cast<RONModBaseSubscribeCommandPackagesV1Fn>(
         GetProcAddress(host, RONMODBASE_SUBSCRIBE_COMMAND_PACKAGES_V1_EXPORT));

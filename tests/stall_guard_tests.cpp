@@ -32,6 +32,7 @@ ULONGLONG __stdcall clock_now() { return clock_value; }
 BOOL __stdcall offline(LPDWORD flags, DWORD) { if (flags) *flags = 0; return FALSE; }
 int __fastcall status(void*, void*) { return 2; }
 int __fastcall allow_timeout(void*, void*) { return allow; }
+void __fastcall timeout_log(void*, void*, void*, int) {}
 void __fastcall log_line(void*, void*, void*) {}
 
 void record_timeouts(safetyhook::Context& context) {
@@ -100,6 +101,7 @@ int main(int argc, char** argv) {
         std::memcpy(vtable, net + 0x7637c, sizeof vtable);
         vtable[0x4c / 4] = reinterpret_cast<void*>(allow_timeout);
         vtable[0xb4 / 4] = reinterpret_cast<void*>(log_line);
+        vtable[0xb8 / 4] = reinterpret_cast<void*>(timeout_log);
         static void* service_table[8]{};
         service_table[7] = reinterpret_cast<void*>(status);
         static void* service = service_table;
@@ -137,7 +139,7 @@ int main(int argc, char** argv) {
             const auto shifted = base - 1000 + 15000;   // remote pulse moved forward by the stall
             check(frame(w, base + 15000, field<unsigned>(w.players[1], 0xa0)) == 0, "first call after the stall keeps the peer" + tag);
             check(field<unsigned>(w.players[1], 0xa0) == shifted, "last pulse moved by the stall" + tag);
-            check(events.size() == 1 && events[0].starts_with("multiplayer_stall_guard: local stall gap_ms=15000; moved 2 last pulses tick_ms="),
+            check(events.size() == 1 && events[0].starts_with("multiplayer_stall_guard: local stall gap_ms=15000; moved 1 last pulses tick_ms="),
                   "one event line for the stall" + tag + (events.empty() ? std::string() : ": " + events[0]));
             for (unsigned call = 1; call <= 5; ++call)
                 check(frame(w, base + 15000 + call, field<unsigned>(w.players[1], 0xa0)) == 0, "repeated calls before Tick keep the peer" + tag);
@@ -198,11 +200,51 @@ int main(int argc, char** argv) {
             allow = 0;
             check(frame(d, base, base - 1000) == -1 && frame(d, base + 25000, base) == -1, "disabled timeouts" + tag);
             allow = 0x40;
-            passed += 9;
+            check(frame(d, base + 50000, base + 49000) == 0, "first enabled frame" + tag);
+            check(field<unsigned>(d.players[1], 0xa0) == base + 49000, "no cross-interval shift" + tag);
+
+            // Exercise the real setter without a single intervening check_pulse.
+            auto set_allow = reinterpret_cast<void(__thiscall*)(void*, int)>(net + 0x1bc20);
+            for (const unsigned delay : {15000u, 61000u, 120000u}) {
+                World load; setup(load, vtable, &service);
+                field<unsigned>(load.sys, 0x26c) = 60000;
+                check(frame(load, base, base - 500) == 0, "before loading" + tag);
+                set_allow(load.sys, 0);
+                clock_value = base + delay;
+                set_allow(load.sys, 1);
+                const auto grace = field<unsigned>(load.players[1], 0xa0);
+                check(grace == clock_value + 20000, "native grace" + tag);
+                check(frame(load, base + delay, grace) == 0 && field<unsigned>(load.players[1], 0xa0) == grace,
+                      "preserve native grace after load" + tag);
+                // A second stall starts inside the grace interval.
+                check(frame(load, base + delay + 61000, grace) == 0 && field<unsigned>(load.players[1], 0xa0) == grace,
+                      "grace retained through next stall" + tag);
+                ++passed;
+            }
+            World refresh; setup(refresh, vtable, &service);
+            check(frame(refresh, base, base - 500) == 0, "before fresh pulse" + tag);
+            for (const unsigned delay : {15000u, 61000u}) {
+                const auto fresh = base + delay - 300;
+                check(frame(refresh, base + delay, fresh) == 0 && field<unsigned>(refresh.players[1], 0xa0) == fresh,
+                      "fresh pulse retained" + tag);
+            }
+            // Prove setter invalidation separately from the fresh stamp guard.
+            World reset; setup(reset, vtable, &service);
+            check(frame(reset, base, base - 500) == 0, "before setter" + tag);
+            set_allow(reset.sys, 1);
+            check(frame(reset, base + 15000, base - 500) == 0 &&
+                  field<unsigned>(reset.players[1], 0xa0) == base - 500, "setter resets baseline" + tag);
+            World empty; setup(empty, vtable, &service);
+            check(frame(empty, base, base - 500) == 0, "before negative count" + tag);
+            field<int>(empty.sys, 4) = -1;
+            check(frame(empty, base + 15000, base - 500) == 0 &&
+                  field<unsigned>(empty.players[1], 0xa0) == base - 500, "ignore inactive slots" + tag);
+            passed += 13;
         }
         hooks.remove("tick_wrap");
         hooks.remove("stall_guard");
-        check(std::memcmp(net + 0x1a363, fix[0].expected.data(), fix[0].expected.size()) == 0, "restored gate");
+        for (const auto& hook : fix)
+            check(std::memcmp(net + hook.rva, hook.expected.data(), hook.expected.size()) == 0, "restored " + hook.name);
         hooks.remove("test_record_timeouts");
         check(hooks.count() == 0, "all hooks removed");
         std::cout << "PASS " << passed << " original check_pulse sequences (vanilla, fix, fix with tick_wrap); no game/network\n";

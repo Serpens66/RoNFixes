@@ -29,11 +29,12 @@ public:
     RollbackController::Result last_request() const noexcept {return last_request_;}
     RollbackController::Event last_event() const noexcept {return last_event_;}
 private:
-    struct Binding {Identity attempt;std::string id,type;bool requested{};std::unique_ptr<ClientPin> client;bool retired{};};
+    struct Binding {Identity attempt;std::string id,type;bool requested{};std::unique_ptr<ClientPin> client;};
     void creation_failed(const Identity& attempt) noexcept;
     NetworkOutcome reset_network(Binding& binding) noexcept;
     bool on_thread() noexcept;
     bool retired(const Identity& attempt) const noexcept;
+    void release_through(std::uintptr_t service,std::uint64_t generation);
     struct Roots {std::uint64_t latest{},retired_through{};};
     std::unordered_map<std::uintptr_t,Roots> roots_;
     unsigned long thread_;

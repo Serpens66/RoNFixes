@@ -7,14 +7,35 @@
 // rollback on a private copy. No game code is executed.
 #include "fixes/multiplayer_drop_resend/module.hpp"
 #include <windows.h>
+#include <RoNFixes/command_packages.h>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#pragma comment(linker, "/EXPORT:RoNModBaseSubscribeCommandPackagesV1=_FixtureSubscribe@8")
+namespace {
+unsigned calls{};
+std::uint32_t status{};
+std::uint32_t __stdcall feature_enabled(void*, const char*) { return 1; }
+}
+extern "C" std::uint32_t __stdcall FixtureSubscribe(
+    const RONModBaseCommandPackageSubscriberV1* observer, RONModBaseHookConflictV1* conflict) {
+    ++calls;
+    if (!observer || observer->size != sizeof(*observer) || !observer->before || observer->after ||
+        observer->companion_count != 1 || !observer->companion_hooks || !conflict) return 999;
+    const auto& hook = observer->companion_hooks[0];
+    if (hook.image != GetModuleHandleW(nullptr) || hook.rva != 0x552445 || !hook.destination ||
+        hook.kind != RF_HOOK_MID || std::strcmp(hook.feature_id, "multiplayer_drop_resend")) return 999;
+    if (status == RONMODBASE_HOOK_GROUP_CONFLICT)
+        std::memcpy(conflict->owner.owner, "prior", sizeof("prior"));
+    return status;
+}
 
 namespace {
 using byte = unsigned char;
@@ -34,6 +55,29 @@ std::vector<byte> send_wire(const byte* package) {
     std::vector<byte> wire(package + 0x12, package + 0x12 + size_of(package));
     dr::apply_wire_key(wire, key);
     return wire;
+}
+
+void shared_provider() {
+    RoNFixesPluginHostV1 host{};
+    host.size = sizeof(host);
+    const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    RONModBaseHookConflictV1 conflict{};
+    check(!dr::subscribe_shared(host, base, &conflict), "missing callback");
+    // Resolver only inspects the address. This provider lacks the additive export.
+    host.feature_enabled = std::bit_cast<decltype(host.feature_enabled)>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentProcessId"));
+    check(host.feature_enabled != nullptr, "legacy provider fixture");
+    check(!dr::subscribe_shared(host, base, &conflict) && !calls, "legacy provider without export");
+    host.feature_enabled = feature_enabled;
+    for (auto result : {RONMODBASE_HOOK_GROUP_OK, RONMODBASE_HOOK_GROUP_REFUSED,
+                        RONMODBASE_HOOK_GROUP_CONFLICT, RONMODBASE_HOOK_GROUP_UNAVAILABLE}) {
+        status = result;
+        const auto before = calls;
+        check(dr::subscribe_shared(host, base, &conflict) == status && calls == before + 1,
+              "callback host must register the companion once and preserve every service result");
+        if (result == RONMODBASE_HOOK_GROUP_CONFLICT)
+            check(!std::strcmp(conflict.owner.owner, "prior"), "prior hook owner");
+    }
 }
 
 void model() {
@@ -131,6 +175,7 @@ void binary(const std::filesystem::path& exe) {
 
 int main(int argc, char** argv) {
     try {
+        shared_provider();
         model();
         if (argc == 2) binary(std::filesystem::canonical(argv[1]));
         return 0;

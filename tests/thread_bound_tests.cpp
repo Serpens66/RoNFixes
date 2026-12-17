@@ -2,6 +2,7 @@
 #include "fixes/multiplayer_creation_attempt/thread_bound.hpp"
 #include <windows.h>
 #include <thread>
+#include <chrono>
 #include <barrier>
 #include <iostream>
 #include <stdexcept>
@@ -10,7 +11,45 @@ unsigned leaves,clears;std::uintptr_t context;bool bad;
 void require(bool x){if(!x)throw std::runtime_error("thread binding contract");}
 std::int32_t __stdcall leave(std::uintptr_t handle,const EntityKey*,void* ctx){++leaves;context=reinterpret_cast<std::uintptr_t>(ctx);if(handle!=17)bad=true;return 0;}
 void __fastcall clear(void* proxy,void*,std::uintptr_t handle){++clears;auto slot=reinterpret_cast<std::uintptr_t*>(static_cast<unsigned char*>(proxy)+0x46c);if(*slot!=handle)bad=true;*slot=0;}
+void stress_retirement(){
+ alignas(16) unsigned char storage[0x900]{},other[0x900]{};
+ const auto address=reinterpret_cast<std::uintptr_t>(storage);
+ auto slot=reinterpret_cast<std::uintptr_t*>(storage+0x208);
+ std::uintptr_t block[]={1234,1,1,5678};
+ slot[0]=block[3];slot[1]=reinterpret_cast<std::uintptr_t>(block);
+ *reinterpret_cast<std::uintptr_t*>(storage+0x734)=17;
+ *reinterpret_cast<std::uintptr_t*>(other+0x734)=17;
+ CreationBridge bridge(GetCurrentThreadId(),leave,reinterpret_cast<ClearLobby>(clear),block[0]);
+ EntityKey key{"player","type"};
+ auto survivor=std::make_shared<Attempt>(1,reinterpret_cast<std::uintptr_t>(other));
+ survivor->bind_handle(17);bridge.started(survivor);bridge.bound(survivor,&key);
+ const auto start=std::chrono::steady_clock::now();
+ Identity late;
+ for(unsigned i=1;i<=10000;++i){
+  auto a=std::make_shared<Attempt>(i,address);a->bind_handle(17);
+  bridge.started(a);bridge.bound(a,&key);bridge.network_bound(a,slot);
+  if(late){bridge.client_failed(late);require(!bridge.accepts(late));}
+  require(bridge.accepts(a)&&block[2]==2);
+  std::weak_ptr<Attempt> old=late;
+  if(i==10000)bridge.retiring(address);
+  else {
+   const auto clearing=bridge.clearing(address+0x2c8,17);
+   require(clearing==a);
+   bridge.cleared(clearing); // A nonzero game handle is not proof of completion.
+   require(bridge.accepts(a)&&block[2]==2);
+   *reinterpret_cast<std::uintptr_t*>(storage+0x734)=0;
+   bridge.cleared(clearing);
+   *reinterpret_cast<std::uintptr_t*>(storage+0x734)=17;
+  }
+  late=a;
+  require(old.expired()&&block[2]==1&&!bridge.accepts(a)&&bridge.accepts(survivor));
+ }
+ require(bridge.healthy()&&!leaves&&!clears);
+ std::cout<<"9999 lobby clears and one service retirement, zero older attempts retained, weak count restored each time, elapsed_us="
+          <<std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count()<<'\n';
+}
 int main(){try{
+ stress_retirement();
  const auto log=std::filesystem::path("thread-bound-health.log");std::filesystem::remove(log);rf::configure_runtime_log(log);
  auto cleaner=reinterpret_cast<ClearLobby>(clear);auto bootstrap=GetCurrentThreadId();
  alignas(16) unsigned char service[0x900]{};auto address=reinterpret_cast<std::uintptr_t>(service);auto game=reinterpret_cast<std::uintptr_t*>(service+0x734);EntityKey key{"id","type"};
@@ -45,6 +84,15 @@ int main(){try{
  require(!retired.accepts(active)&&!retired.accepts(pending));retired.bound(pending,&key);retired.party_failed(active);retired.cleared(active);retired.network_bound(active,reinterpret_cast<const std::uintptr_t*>(dead+0x208));
  std::uintptr_t late[]={6,17,0,retained};retired.event(dead+0x2c8,late);retired.event(dead+0x2c8,late);
  require(retired.healthy()&&leaves==4&&clears==3&&!bad);
+ // Clear returns before LeaveCompleted. A subsequent Join can reuse the same handle.
+ CreationBridge reuse(bootstrap,leave,cleaner);
+ auto prior=std::make_shared<Attempt>(3,address);prior->bind_handle(17);*game=17;
+ reuse.started(prior);reuse.bound(prior,&key);reuse.party_failed(prior);
+ require(leaves==5&&reuse.clearing(address+0x2c8,17)==prior);
+ *game=0;reuse.cleared(prior);*game=17;
+ std::uintptr_t delayed_leave[]={6,17,0,context};
+ reuse.event(address+0x2c8,delayed_leave);reuse.event(address+0x2c8,delayed_leave);
+ require(*game==17&&clears==3&&reuse.healthy()&&!reuse.accepts(prior));
  // The ledger cannot rebind an old generation; contexts stay reserved.
  RollbackLedger ledger;auto entry=std::make_shared<Attempt>(1,address);entry->bind_handle(17);require(ledger.bind_owner(entry)&&ledger.prepare(entry,123)&&ledger.submitted(123,0));ledger.retire_service(address);require(ledger.completed(123,17)&&!ledger.cleanup_candidate(123)&&!ledger.bind_owner(entry));
  auto next=std::make_shared<Attempt>(2,address);next->bind_handle(17);require(ledger.bind_owner(next)&&!ledger.prepare(next,123)&&ledger.prepare(next,124));

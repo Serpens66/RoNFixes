@@ -20,7 +20,53 @@ namespace {
 using byte = unsigned char;
 void check(bool ok, const std::string& what) { if (!ok) throw std::runtime_error(what); }
 
+std::int64_t tick{};
+std::int64_t* __cdecl read_clock(std::int64_t* out) { *out = tick; return out; }
+
+void chain_callbacks() {
+    // Bind only the clock. No proxy code is loaded or invoked.
+    const auto base = reinterpret_cast<std::uintptr_t>(read_clock) - 0x129c0;
+    const auto hooks = rf::multiplayer_rejoin_chain::hooks_at(base);
+    safetyhook::Context c{};
+    const auto fire = [&](unsigned site) {
+        c.eip = 0;
+        for (const auto& h : hooks) if (h.rva == site) {
+            reinterpret_cast<safetyhook::MidHookFn>(h.destination)(c);
+            return c.eip;
+        }
+        throw std::runtime_error("missing rejoin hook");
+    };
+    byte service[0x740]{};
+    const auto address = reinterpret_cast<std::uintptr_t>(service);
+    const std::uintptr_t task[]{0,address};
+    constexpr std::int64_t second = 1000000000, limit = 60 * second;
+    service[0x208] = service[0x288] = 1;
+    std::memcpy(service + 0x278, &limit, 8);
+    c.esi = address;
+    c.edi = reinterpret_cast<std::uintptr_t>(task);
+    check(!fire(0x23638), "first loss reaches native timestamp");
+    tick = limit - 1;
+    check(!fire(0x23335), "on-time submission");
+    tick = limit;
+    const auto expiry = fire(0x23335);
+    check(expiry && expiry != base + 0x23348, "deadline enters native expiry adapter");
+    tick += 5 * second;
+    check(fire(0x23335) == expiry && fire(0x23638) == base + 0x23664, "late retry cannot reset deadline");
+    std::int64_t times[]{limit,limit};
+    c.ebp = reinterpret_cast<std::uintptr_t>(times) + 0x38;
+    check(fire(0x1fb89) == base + 0x1facb, "exact equality takes timeout path");
+    --times[1];
+    check(!fire(0x1fb89), "earlier scheduling remains native");
+    c.edi = address;
+    check(!fire(0x1fcb2) && !fire(0x23638), "late success reaches native flush and clears ownership");
+    c.ecx = address + 0x208;
+    fire(0x203ba);
+    c.edi = reinterpret_cast<std::uintptr_t>(task);
+    check(fire(0x23335) == base + 0x23348, "obsolete retry only destroys its own callable");
+    check(!fire(0x23638) && !fire(0x14d8e) && !fire(0x23638), "stop permits new loss");
+}
 void logic() {
+    chain_callbacks();
     namespace vt = rf::multiplayer_vote_timer;
     // Vanilla: "now > start + 90000 || start + 90000 - now == 0" with 32-bit wrap.
     const auto vanilla = [](std::uint32_t now, std::uint32_t start) { return now > start + 90000u || start + 90000u - now == 0; };
@@ -41,10 +87,21 @@ void logic() {
 
     namespace rj = rf::multiplayer_rejoin_chain;
     constexpr std::int64_t s = 1'000'000'000, window = 60 * s;
-    check(rj::rejoin_running(1, 100 * s, window, 130 * s), "running rejoin inside the window");
-    check(!rj::rejoin_running(1, 100 * s, window, 161 * s), "stale flag after the window");
-    check(!rj::rejoin_running(0, 100 * s, window, 130 * s), "no rejoin flag");
-    check(!rj::rejoin_running(1, 200 * s, window, 130 * s), "loss time from another clock epoch");
+    rj::Outage outage;
+    const rj::Connection first{1,2,3,4};
+    check(outage.begin(first), "first loss");
+    check(rj::can_start(0, window, 55*s), "scheduled before deadline");
+    check(rj::can_start(0, window, window-1000000), "59,999 ms");
+    check(!rj::can_start(0, window, window), "60,000 ms");
+    check(!rj::can_start(0, window, window+1000000), "60,001 ms");
+    check(!rj::can_start(0, window, 65*s), "queued at 55 s, dispatched at 65 s");
+    check(!outage.begin(first), "late failure cannot restart window");
+    outage.reset(99);
+    check(!outage.begin(first), "unrelated reset");
+    outage.reset(first.service);
+    check(outage.begin(first), "success or reset allows next outage even with identical addresses");
+    check(outage.begin({1,2,5,4}), "new client control block");
+    check(outage.begin({1,2,5,6}), "new lobby");
     std::cout << "PASS follow-up logic: vote timer, script seed, RNG checksum, rejoin chain\n";
 }
 

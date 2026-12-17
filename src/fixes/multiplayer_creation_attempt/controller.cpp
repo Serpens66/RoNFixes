@@ -20,8 +20,9 @@ RollbackController::Event RollbackController::clear_if_ready(std::uintptr_t cont
     struct Guard {bool& value;Guard(bool& v):value(v){value=true;}~Guard(){value=false;}} guard(clearing_);
     auto proxy=reinterpret_cast<void*>(request.attempt->service+0x2c8);
     // A zero handle alone is insufficient: native Clear can throw after that store.
-    if(request.native_cache_cleared && ledger_.cleanup_candidate(context)==request.attempt
-       && !*reinterpret_cast<const std::uintptr_t*>(request.attempt->service+0x2c8+0x46c))
+    // A confirmed clear is final. A later Join can reuse the same numeric
+    // handle without installing a new Create owner in this ledger.
+    if(request.native_cache_cleared && ledger_.cleanup_candidate(context)==request.attempt)
         return ledger_.acknowledge(context,request.attempt)?Event::cleared:Event::failed;
     switch(clear_completed(ledger_,context,proxy,clear_,thread_)) {
         case ClearResult::cleared:return Event::cleared;

@@ -1,15 +1,7 @@
 #include "module.hpp"
 #include "../multiplayer_event_log.hpp"
-#if __has_include(<RoNFixes/command_packages.h>)
+#include "../host_provider.hpp"
 #include <RoNFixes/command_packages.h>
-#endif
-#ifndef RONMODBASE_REQUEST_SENT_GROUP_CACHE_V1_EXPORT
-// Older pinned SDKs do not declare this additive service. Resolve its unchanged
-// V1 signature at runtime while retaining their standalone legacy build.
-#define RONMODBASE_REQUEST_SENT_GROUP_CACHE_V1_EXPORT "RoNModBaseRequestSentGroupCacheV1"
-using RONModBaseRequestSentGroupCacheV1Fn = std::uint32_t (__stdcall *)(RONModBaseHookConflictV1*);
-#endif
-#include <bit>
 #include <cstring>
 
 // CommandPackage::add_group (EE 2024 EXE, RVA 0x54bb60) sends a group as "0,0,who" when it equals the
@@ -85,11 +77,7 @@ std::optional<std::uint32_t> request_shared_from_host(void* host, RONModBaseHook
 }
 
 std::optional<std::uint32_t> request_shared(const RoNFixesPluginHostV1& host, RONModBaseHookConflictV1* conflict) {
-    HMODULE provider{};
-    if (!host.feature_enabled || !GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            std::bit_cast<LPCWSTR>(host.feature_enabled), &provider)) return std::nullopt;
-    return request_shared_from_host(provider, conflict);
+    return request_shared_from_host(host_provider(host), conflict);
 }
 
 ModuleCheck check(const BuildIdentity& identity) {
