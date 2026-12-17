@@ -11,7 +11,7 @@ The standard profile enables fixes for rapid Shift-click placement, right-click 
 ## Install and start
 
 1. Install a release of [RONModBase](https://github.com/Serpens66/RONModBase#install-and-start) that includes the Mod Manager.
-2. Download the [RoNFixes ZIP](https://github.com/Serpens66/RoNFixes/releases) for Windows or Linux with Proton. In the manager, click **Mods folder** and extract the ZIP there. The result should contain a folder named `serp.ronfixes` directly inside `patch-mods`. You can also [build the ZIP from source](docs/Build_and_Packaging.md).
+2. Download the [RoNFixes ZIP](https://github.com/Serpens66/RoNFixes/releases) for Windows or Linux with Proton. In the manager, click **Add mods → Open mods folder** and extract the ZIP there. The result should contain a folder named `serp.ronfixes` directly inside `patch-mods`. You can also [build the ZIP from source](docs/Build_and_Packaging.md).
 3. Refresh the list, enable **RoNFixes** and click **Play**. Use the same RONModBase starter next time. Disable RoNFixes in the manager to play with the base only.
 
 The package enables its fixes and player features by default. Diagnostic tools stay off. Required multiplayer settings must match across players. If you have an older profile or want to change individual fixes, see the [migration and settings guide](https://github.com/Serpens66/RONModBase/blob/main/docs/Portable_Release.md#use-an-older-profile). The manager also handles the [Workshop edition](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md).
@@ -44,7 +44,7 @@ Das Standardprofil korrigiert schnelle Shift-Klicks beim Bauen, den Abbruch per 
 ## Installieren und starten
 
 1. Installiere eine [RONModBase-Version](https://github.com/Serpens66/RONModBase#installieren-und-starten) mit Mod-Manager.
-2. Lade das [RoNFixes-ZIP](https://github.com/Serpens66/RoNFixes/releases) für Windows oder Linux mit Proton herunter. Klicke im Manager auf **Mod-Ordner** und entpacke das ZIP dort. Der Ordner `serp.ronfixes` liegt anschließend direkt in `patch-mods`. Du kannst das ZIP auch [aus dem Quellcode bauen](docs/Build_and_Packaging.md#deutsch).
+2. Lade das [RoNFixes-ZIP](https://github.com/Serpens66/RoNFixes/releases) für Windows oder Linux mit Proton herunter. Klicke im Manager auf **Mods hinzufügen → Mod-Ordner öffnen** und entpacke das ZIP dort. Der Ordner `serp.ronfixes` liegt anschließend direkt in `patch-mods`. Du kannst das ZIP auch [aus dem Quellcode bauen](docs/Build_and_Packaging.md#deutsch).
 3. Aktualisiere die Liste, aktiviere **RoNFixes** und klicke auf **Spielen**. Verwende beim nächsten Mal denselben RONModBase-Starter. Deaktiviere RoNFixes im Manager, um nur mit der Basis zu spielen.
 
 Spielfixes und Spielerfunktionen sind im Paket voreingestellt. Diagnosewerkzeuge bleiben aus. Pflichtschalter für den Mehrspieler müssen bei allen Spielern übereinstimmen. Der [Leitfaden](https://github.com/Serpens66/RONModBase/blob/main/docs/Portable_Release.md#ein-älteres-profil-weiterverwenden) beschreibt den Umstieg von alten Profilen und Einstellungen für einzelne Fixes. Der Manager unterstützt auch die [Workshop-Ausgabe](https://github.com/Serpens66/RONModBase/blob/main/docs/Workshop.md#deutsch).
