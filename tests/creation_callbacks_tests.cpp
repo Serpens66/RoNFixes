@@ -718,11 +718,20 @@ int main() try {
   reinterpret_cast<void(__thiscall*)(void*,void*)>(vt[2])(root,&result);follow_children=false;
   capture_network=false;
   if(!bridge.healthy() || !healthy() || bad || calls!=3 || leaves!=1)return 16;
-  if(control[1]!=1 || control[2]!=2 || !bridge.network_matches(expected))return 32;
-  auto slot=reinterpret_cast<std::uintptr_t*>(expected_service+0x208);auto original_control=slot[1];
-  std::uintptr_t replacement[]={control[0],1,1,control[3]};slot[1]=reinterpret_cast<std::uintptr_t>(replacement);
-  if(bridge.network_matches(expected))return 33;slot[1]=original_control;
-  bridge.network_bound(expected,slot);if(control[2]!=2 || !bridge.network_matches(expected))return 34;
+  auto slot=reinterpret_cast<std::uintptr_t*>(expected_service+0x208);
+  if(scenario==1 || scenario==9) {
+   // Synchronous Clear retires the generation before the callback returns.
+   // A delayed binding must not reacquire its weak client reference.
+   if(control[1]!=1 || control[2]!=1 || bridge.network_matches(expected))return 32;
+   bridge.network_bound(expected,slot);
+   if(control[1]!=1 || control[2]!=1 || bridge.network_matches(expected) || !bridge.healthy())return 34;
+  }else {
+   if(control[1]!=1 || control[2]!=2 || !bridge.network_matches(expected))return 32;
+   auto original_control=slot[1];
+   std::uintptr_t replacement[]={control[0],1,1,control[3]};slot[1]=reinterpret_cast<std::uintptr_t>(replacement);
+   if(bridge.network_matches(expected))return 33;slot[1]=original_control;
+   bridge.network_bound(expected,slot);if(control[2]!=2 || !bridge.network_matches(expected))return 34;
+  }
   auto request=bridge.last_request();using O=RollbackController::Outcome;using E=RollbackController::Event;
   if(request.context!=leave_context)return 17;
   bridge.update_failed(expected,static_cast<std::int32_t>(update_status));if(leaves!=1)return 18;
