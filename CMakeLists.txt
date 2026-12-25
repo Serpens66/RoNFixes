@@ -36,6 +36,15 @@ target_sources(ronfixes_fix_common PRIVATE src/fixes/farther_zoom/module.cpp src
 target_sources(ronfixes_fix_common PRIVATE src/fixes/terrain_vertex_growth/module.cpp src/fixes/terrain_vertex_growth/recovery.cpp)
 target_sources(ronfixes_fix_common PRIVATE
   src/fixes/bark_trireme_damage/module.cpp src/fixes/object_mask_damage/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE
+  src/fixes/offmap_lookup/module.cpp src/fixes/missing_gather_target/module.cpp
+  src/fixes/persian_capitals/module.cpp src/fixes/nomad_attrition/module.cpp
+  src/fixes/single_collector/module.cpp src/fixes/random_start_spread/module.cpp
+  src/fixes/capital_move_notice/module.cpp src/fixes/recording_shutdown/module.cpp
+  src/fixes/sound_path_lifetime/module.cpp src/fixes/display_mode_index/module.cpp)
+target_sources(ronfixes_fix_common PRIVATE
+  src/fixes/multiplayer_lobby_window_guard/module.cpp src/fixes/multiplayer_team_rules/module.cpp
+  src/fixes/multiplayer_package_guard/module.cpp src/fixes/multiplayer_login_wait/module.cpp)
 target_include_directories(ronfixes_fix_common PUBLIC src)
 
 function(ronfixes_plugin id source)
@@ -61,6 +70,17 @@ ronfixes_standalone_fix(build_shift_click input shift_click_hooks 0)
 ronfixes_standalone_fix(build_right_click_cancel input right_click_hooks 0)
 ronfixes_standalone_fix(scale_click_drag_distance input drag_distance_hooks 0)
 ronfixes_standalone_fix(terrain_vertex_growth terrain_vertex_growth hooks 0)
+ronfixes_standalone_fix(missing_gather_target missing_gather_target hooks 1)
+ronfixes_standalone_fix(persian_capitals persian_capitals hooks 1)
+ronfixes_standalone_fix(nomad_attrition nomad_attrition hooks 1)
+ronfixes_standalone_fix(single_collector single_collector hooks 1)
+ronfixes_standalone_fix(random_start_spread random_start_spread hooks 1)
+ronfixes_standalone_fix(capital_move_notice capital_move_notice hooks 0)
+ronfixes_standalone_fix(recording_shutdown recording_shutdown hooks 0)
+ronfixes_plugin(offmap_lookup src/fixes/offmap_lookup/plugin.cpp)
+ronfixes_plugin(chinese_assimilation src/fixes/chinese_assimilation/plugin.cpp)
+ronfixes_plugin(sound_path_lifetime src/fixes/sound_path_lifetime/plugin.cpp)
+ronfixes_plugin(display_mode_index src/fixes/display_mode_index/plugin.cpp)
 ronfixes_plugin(farther_zoom src/fixes/farther_zoom/plugin.cpp)
 ronfixes_plugin(graphics_device_diagnostics src/fixes/graphics_device_diagnostics/plugin.cpp)
 ronfixes_plugin(multiplayer_fixes src/fixes/multiplayer_fixes/plugin.cpp)
@@ -205,6 +225,14 @@ if(BUILD_TESTING)
     target_link_options(RoNFixesCityGatherTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
     add_test(NAME multiplayer_city_gather COMMAND RoNFixesCityGatherTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
     set_tests_properties(multiplayer_city_gather PROPERTIES LABELS "game")
+    add_executable(RoNFixesIronFindingsTests tests/iron_findings_tests.cpp)
+    target_link_options(RoNFixesIronFindingsTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+    foreach(case IN ITEMS offmap_lookup missing_gather_target persian_capitals nomad_attrition capital_move_notice
+        single_collector random_start_spread recording_shutdown sound_path_lifetime display_mode_index
+        multiplayer_lobby_window_guard multiplayer_team_rules multiplayer_package_guard multiplayer_login_wait)
+      add_test(NAME "${case}" COMMAND RoNFixesIronFindingsTests "${case}" "${RONFIXES_GAME_DIR}")
+      set_tests_properties("${case}" PROPERTIES LABELS "game")
+    endforeach()
     add_test(NAME multiplayer_drop_consensus_exe COMMAND RoNFixesDropConsensusTests "${RONFIXES_GAME_DIR}/riseofnations.exe")
     set_tests_properties(multiplayer_drop_consensus_exe PROPERTIES LABELS "game")
   endif()
@@ -869,6 +897,7 @@ install(FILES config/RoNFixes.ini config/MultiplayerDiagnostics.ini
 install(FILES README.md DESTINATION docs/RoNFixes)
 install(DIRECTORY docs/ DESTINATION docs/RoNFixes)
 install(FILES LICENSE DESTINATION licenses RENAME RoNFixes-LICENSE.txt)
+install(FILES src/fixes/single_collector/IRoN-LICENSE.md DESTINATION licenses RENAME IRoN-LICENSE.txt)
 ronmodbase_install_dependency_licenses()
 if(RONFIXES_INSTALL_SYMBOLS)
   foreach(plugin IN LISTS ronfixes_plugin_targets)

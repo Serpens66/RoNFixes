@@ -51,8 +51,12 @@ inline constexpr Feature features[]{
     {"multiplayer_lobby_admission", FeatureTarget::proxy,
         {"multiplayer_lifecycle", "multiplayer_callback_lifetime", "multiplayer_event_batch", "multiplayer_update_completion"}},
     {"multiplayer_lobby_initialization"},
+    // Local: only guards missing names and controls in this PC's lobby window.
+    {"multiplayer_lobby_window_guard", FeatureTarget::none, {}, {}, false},
     {"multiplayer_lock_order", FeatureTarget::proxy, {"multiplayer_start_attempt"}},
     {"multiplayer_log_capacity", FeatureTarget::net, {}, {}, false},
+    // Local: only decides whether this PC's login wait still accepts an error text.
+    {"multiplayer_login_wait", FeatureTarget::none, {}, {}, false},
     {"multiplayer_member_batch", FeatureTarget::proxy},
     {"multiplayer_member_removed", FeatureTarget::proxy},
     {"multiplayer_mod_description", FeatureTarget::proxy},
@@ -62,6 +66,8 @@ inline constexpr Feature features[]{
     // Required: every peer must choose the same desync recovery donor.
     {"multiplayer_oos_donor"},
     {"multiplayer_owner_guard", FeatureTarget::proxy},
+    // Local: only rejects messages whose native handling would corrupt this PC's memory.
+    {"multiplayer_package_guard", FeatureTarget::none, {}, {}, false},
     {"multiplayer_pump_counter"},
     {"multiplayer_ready_slot_guard", FeatureTarget::none, {}, {"multiplayer_connection_deadline"}},
     {"multiplayer_receiver_array", FeatureTarget::proxy,
@@ -94,6 +100,8 @@ inline constexpr Feature features[]{
     // Local: only delays this PC's own peer check by one call after a local stall.
     {"multiplayer_stall_guard", FeatureTarget::net, {}, {}, false},
     {"multiplayer_start_attempt", FeatureTarget::proxy},
+    // Local: only the host's own check of the chosen teams reads this flag.
+    {"multiplayer_team_rules", FeatureTarget::none, {}, {}, false},
     {"multiplayer_text_transport", FeatureTarget::proxy,
         {"multiplayer_lobby_admission", "multiplayer_update_completion", "multiplayer_lifecycle",
          "multiplayer_callback_lifetime", "multiplayer_event_batch", "multiplayer_search_recovery",

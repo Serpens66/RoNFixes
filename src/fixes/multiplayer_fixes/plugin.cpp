@@ -36,6 +36,10 @@
 #include "fixes/multiplayer_join_failure/module.hpp"
 #include "fixes/multiplayer_mod_description/routing.hpp"
 #include "fixes/multiplayer_lobby_initialization/module.hpp"
+#include "fixes/multiplayer_lobby_window_guard/module.hpp"
+#include "fixes/multiplayer_team_rules/module.hpp"
+#include "fixes/multiplayer_package_guard/module.hpp"
+#include "fixes/multiplayer_login_wait/module.hpp"
 #include "fixes/multiplayer_pump_counter/module.hpp"
 #include "fixes/multiplayer_oos_donor/module.hpp"
 #include "fixes/multiplayer_group_cache/module.hpp"
@@ -120,6 +124,14 @@ constexpr std::array game_modules{
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
               multiplayer_mod_description::check, multiplayer_mod_description::hooks},
+    FixModule{"multiplayer_lobby_window_guard", "Handle missing names and controls in the lobby window",
+        rf::multiplayer_lobby_window_guard::check, rf::multiplayer_lobby_window_guard::hooks},
+    FixModule{"multiplayer_team_rules", "Initialize the ranked-game flag of the lobby window",
+        rf::multiplayer_team_rules::check, rf::multiplayer_team_rules::hooks},
+    FixModule{"multiplayer_package_guard", "Reject malformed command packages and drop votes",
+        rf::multiplayer_package_guard::check, rf::multiplayer_package_guard::hooks},
+    FixModule{"multiplayer_login_wait", "Ignore login errors that arrive after the wait ended",
+        rf::multiplayer_login_wait::check, rf::multiplayer_login_wait::hooks},
     FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",
               multiplayer_lobby_initialization::check, multiplayer_lobby_initialization::hooks},
 };

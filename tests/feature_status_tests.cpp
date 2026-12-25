@@ -49,7 +49,10 @@ static void check_profiles(const std::filesystem::path& profiles) {
     }
     for (const auto* plugin : {"terrain_vertex_growth", "setupwin_save_load", "farther_zoom", "build_shift_click",
                               "build_right_click_cancel", "scale_click_drag_distance", "bark_trireme_damage",
-                              "object_mask_damage", "multiplayer_fixes"})
+                              "object_mask_damage", "offmap_lookup", "missing_gather_target", "chinese_assimilation",
+                              "persian_capitals", "nomad_attrition", "single_collector", "random_start_spread",
+                              "capital_move_notice", "recording_shutdown", "sound_path_lifetime", "display_mode_index",
+                              "multiplayer_fixes"})
         check(standard.plugins.at(plugin), plugin);
     check(!standard.plugins.at("graphics_device_diagnostics"), "standard: diagnostics plugin off");
     for (const auto* feature : {"multiplayer_mod_acquisition", "mod_observation"})
