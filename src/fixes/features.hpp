@@ -20,6 +20,7 @@ struct Feature {
 // A bundle supplies the corresponding feature even when its separate switch is off.
 inline constexpr Feature features[]{
     {"multiplayer_apply", FeatureTarget::none, {}, {}, false},
+    {"multiplayer_boot_pending", FeatureTarget::none, {}, {}, false},
     {"multiplayer_cache_replay", FeatureTarget::net},
     {"multiplayer_cache_session_reset", FeatureTarget::net, {"multiplayer_cache_replay"}},
     {"multiplayer_callback_lifetime", FeatureTarget::proxy},

@@ -43,6 +43,7 @@ target_sources(ronfixes_fix_common PRIVATE
   src/fixes/capital_move_notice/module.cpp src/fixes/recording_shutdown/module.cpp
   src/fixes/sound_path_lifetime/module.cpp src/fixes/display_mode_index/module.cpp)
 target_sources(ronfixes_fix_common PRIVATE
+  src/fixes/multiplayer_boot_pending/module.cpp
   src/fixes/multiplayer_lobby_window_guard/module.cpp src/fixes/multiplayer_team_rules/module.cpp
   src/fixes/multiplayer_package_guard/module.cpp src/fixes/multiplayer_login_wait/module.cpp)
 target_include_directories(ronfixes_fix_common PUBLIC src)
@@ -229,7 +230,7 @@ if(BUILD_TESTING)
     target_link_options(RoNFixesIronFindingsTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
     foreach(case IN ITEMS offmap_lookup missing_gather_target persian_capitals nomad_attrition capital_move_notice
         single_collector random_start_spread recording_shutdown sound_path_lifetime display_mode_index
-        multiplayer_lobby_window_guard multiplayer_team_rules multiplayer_package_guard multiplayer_login_wait)
+        multiplayer_boot_pending multiplayer_lobby_window_guard multiplayer_team_rules multiplayer_package_guard multiplayer_login_wait)
       add_test(NAME "${case}" COMMAND RoNFixesIronFindingsTests "${case}" "${RONFIXES_GAME_DIR}")
       set_tests_properties("${case}" PROPERTIES LABELS "game")
     endforeach()

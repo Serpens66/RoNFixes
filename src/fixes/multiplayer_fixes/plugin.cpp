@@ -36,6 +36,7 @@
 #include "fixes/multiplayer_join_failure/module.hpp"
 #include "fixes/multiplayer_mod_description/routing.hpp"
 #include "fixes/multiplayer_lobby_initialization/module.hpp"
+#include "fixes/multiplayer_boot_pending/module.hpp"
 #include "fixes/multiplayer_lobby_window_guard/module.hpp"
 #include "fixes/multiplayer_team_rules/module.hpp"
 #include "fixes/multiplayer_package_guard/module.hpp"
@@ -124,6 +125,8 @@ constexpr std::array game_modules{
               multiplayer_apply::check, multiplayer_apply::hooks},
     FixModule{"multiplayer_mod_description", "Correct mod and scenario description receive capacity",
               multiplayer_mod_description::check, multiplayer_mod_description::hooks},
+    FixModule{"multiplayer_boot_pending", "Evaluate a boot despite unapplied changes",
+        rf::multiplayer_boot_pending::check, rf::multiplayer_boot_pending::hooks},
     FixModule{"multiplayer_lobby_window_guard", "Handle missing names and controls in the lobby window",
         rf::multiplayer_lobby_window_guard::check, rf::multiplayer_lobby_window_guard::hooks},
     FixModule{"multiplayer_team_rules", "Initialize the ranked-game flag of the lobby window",

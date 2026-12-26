@@ -4,6 +4,7 @@
 #include "fixes/capital_move_notice/module.hpp"
 #include "fixes/display_mode_index/module.hpp"
 #include "fixes/missing_gather_target/module.hpp"
+#include "fixes/multiplayer_boot_pending/module.hpp"
 #include "fixes/multiplayer_lobby_window_guard/module.hpp"
 #include "fixes/multiplayer_login_wait/module.hpp"
 #include "fixes/multiplayer_package_guard/module.hpp"
@@ -363,6 +364,47 @@ void lobby(Image& image) {
     with_hooks(image, hooks, [] {});
 }
 
+int cleared_slot;
+bool lobby_host;
+void __fastcall clear_pending(void*, void*, int slot) { cleared_slot = slot; }
+bool __fastcall is_host(void*, void*) { return lobby_host; }
+
+void boot(Image& image) {
+    // Runs the original decision of SetupWin::update_interface for one slot. The driver sets up its frame and registers;
+    // the two exits return 1 (slot is evaluated) or 0 (slot is skipped).
+    image.code(0x1b4a80, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x40, 0x56, 0x57, 0x8b, 0x75, 0x08, 0x8b, 0x4d, 0x10, 0x8b, 0x7d, 0x14,
+                          0x8b, 0x45, 0x18, 0x89, 0x45, 0xec, 0x89, 0x4d, 0xf0});
+    image.jump(0x1b4a9a, image.base + 0x1b4aa6);
+    image.code(0x1b4b0c, {0xb8, 1, 0, 0, 0});
+    image.jump(0x1b4b11, image.base + 0x1b4beb);
+    image.code(0x1b4be9, {0x33, 0xc0, 0x5f, 0x5e, 0x8b, 0xe5, 0x5d, 0xc3});
+    image.jump(0x1ae860, reinterpret_cast<void*>(clear_pending));
+    void* table[5]{nullptr, nullptr, nullptr, nullptr, reinterpret_cast<void*>(is_host)};
+    void* network[1]{table};
+    image.at<void*>(0xa335c8) = network;
+    const auto decide = reinterpret_cast<int (__cdecl*)(byte*, int, byte*, int, void**)>(image.base + 0x1b4a80);
+    const auto every_state = [&](bool fixed) {
+        for (int slot = 0; slot < 8; ++slot) for (int type = 0; type < 12; ++type) for (int state = 0; state < 16; ++state) {
+            const bool pending = state & 1, keep = state & 2, selected = state & 4;
+            lobby_host = state & 8;
+            std::vector<byte> window(0x3400), data(0x3b);
+            std::array<int, 0x56c / 4> combo{};
+            void* combos[1]{combo.data()};
+            window[0x33ac + slot] = pending;
+            data[0x34] = static_cast<byte>(type);
+            combo[0x568 / 4] = selected;
+            cleared_slot = -1;
+            const bool native_clear = lobby_host && type == 0 && selected;
+            const bool clears = pending && keep && (native_clear || (fixed && type == 7));
+            check(decide(window.data(), keep, data.data(), slot + 8, combos) == (!pending || !keep || clears), "slot decision");
+            check(cleared_slot == (clears ? slot : -1), "pending changes dropped only for that slot");
+        }
+    };
+    every_state(false);
+    with_hooks(image, rf::multiplayer_boot_pending::hooks_at(address(image.base)), [&] { every_state(true); });
+    every_state(false);
+}
+
 void teams(Image& image) {
     const auto hooks = rf::multiplayer_team_rules::hooks_at(address(image.base));
     std::vector<byte> window(0x1f40, 0xa5);
@@ -461,7 +503,7 @@ int main(int argc, char** argv) {
             {"nomad_attrition", {nomad}}, {"capital_move_notice", {notice}}, {"single_collector", {collector}},
             {"random_start_spread", {random_starts}}, {"recording_shutdown", {recording}},
             {"sound_path_lifetime", {sound, "dssl.dll"}}, {"display_mode_index", {display, "d3dgl.dll"}},
-            {"multiplayer_lobby_window_guard", {lobby}}, {"multiplayer_team_rules", {teams}},
+            {"multiplayer_boot_pending", {boot}}, {"multiplayer_lobby_window_guard", {lobby}}, {"multiplayer_team_rules", {teams}},
             {"multiplayer_package_guard", {packages}}, {"multiplayer_login_wait", {login}}};
         const std::filesystem::path game(argv[2]);
         const auto& selected = cases.at(argv[1]);
