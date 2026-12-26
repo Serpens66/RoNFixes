@@ -31,7 +31,10 @@ Required settings must match for all players. RVAs refer to `riseofnations.exe` 
 ## Evidence and limits
 
 - Each `iron_findings_tests` case installs its hooks in a relocated copy of the original file, checks the callback, restores every byte and refuses changed instructions. `offmap_lookup` runs the original function; `random_start_spread` runs the original generator. The other cases use controlled inputs or replacement functions. `chinese_assimilation` has a DLL contract check only.
-- These tests do not show the effect in a running match. Online sessions with several PCs, replays and old saves have not been tested with these fixes.
+- Single-player matches with the fixes off and on (26 December 2026) showed the original fault and the corrected result for `offmap_lookup`, `chinese_assimilation`, `persian_capitals`, `nomad_attrition`, `single_collector`, `random_start_spread` and `capital_move_notice`. For `random_start_spread` this covers the drawn nations, not positions and colors.
+- `recording_shutdown`: closing a recording with released mod folders crashed the original game in a match and succeeded with the fix. This reproduces the state at process exit, not a complete exit. Forcing an exit during a match ran into another original crash in `Console::~Console` first, with and without the fix, so such an exit can still crash.
+- `missing_gather_target` skipped an order to an empty slot in a match. The original was not run with that order. `sound_path_lifetime` was active in a match with sound at volume 0; its effect was not observed separately.
+- Not tested in the game: `display_mode_index` and the four `multiplayer_*` fixes. Online sessions with several PCs, replays and old saves have not been tested with any of these fixes.
 - IRoN reports crashes on exit from stale sound owners. The stale pointer in `DSSLSound::play` explains such a crash, but it has not been matched to one of those dumps. IRoN clears the owners at exit, while this fix detaches the path when it is replaced.
 - A lookup that returns no countdown control has not been observed. Other callers of the same lookup check for that result.
 
@@ -68,6 +71,9 @@ Pflichtschalter müssen bei allen Spielern übereinstimmen. Die RVAs beziehen si
 ## Nachweise und Grenzen
 
 - Jeder Fall aus `iron_findings_tests` installiert seine Hooks in einer verschobenen Kopie der Originaldatei, prüft den Callback, stellt alle Bytes wieder her und lehnt veränderte Befehle ab. `offmap_lookup` führt die Originalfunktion aus, `random_start_spread` den originalen Generator. Die übrigen Fälle verwenden kontrollierte Eingaben oder Ersatzfunktionen. Für `chinese_assimilation` gibt es nur die Schnittstellenprüfung der DLL.
-- Diese Tests belegen keine Wirkung in einer laufenden Partie. Onlinepartien mit mehreren PCs, Aufnahmen und alte Spielstände sind mit diesen Fixes ungeprüft.
+- Einzelspielerpartien mit aus- und eingeschalteten Fixes (26.12.2026) zeigten den Originalfehler und das korrigierte Ergebnis für `offmap_lookup`, `chinese_assimilation`, `persian_capitals`, `nomad_attrition`, `single_collector`, `random_start_spread` und `capital_move_notice`. Bei `random_start_spread` gilt das für die gezogenen Völker, nicht für Positionen und Farben.
+- `recording_shutdown`: Das Schließen einer Aufnahme mit bereits freigegebenen Modordnern ließ das Originalspiel in einer Partie abstürzen und gelang mit dem Fix. Das stellt den Zustand beim Prozessende nach, kein vollständiges Beenden. Ein erzwungenes Beenden mitten in der Partie traf mit und ohne Fix zuerst auf einen anderen Absturz des Originals in `Console::~Console`. Es kann also weiterhin abstürzen.
+- `missing_gather_target` übersprang in einer Partie einen Befehl auf einen leeren Platz. Das Original wurde mit diesem Befehl nicht ausgeführt. `sound_path_lifetime` war in einer Partie mit Ton bei Lautstärke 0 aktiv, seine Wirkung wurde nicht gesondert beobachtet.
+- Nicht im Spiel getestet: `display_mode_index` und die vier `multiplayer_*`-Fixes. Onlinepartien mit mehreren PCs, die Wiedergabe von Aufnahmen und alte Spielstände sind mit allen diesen Fixes ungeprüft.
 - IRoN berichtet von Abstürzen beim Beenden durch veraltete Klangverweise. Der veraltete Zeiger in `DSSLSound::play` erklärt einen solchen Absturz, wurde aber keinem dieser Dumps zugeordnet. IRoN löscht die Verweise beim Beenden, dieser Fix löst den Pfad bereits beim Ersetzen.
 - Eine Suche ohne gefundenes Countdown-Feld wurde nicht beobachtet. Andere Aufrufer derselben Suche prüfen diesen Fall.
