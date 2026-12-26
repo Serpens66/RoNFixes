@@ -57,7 +57,7 @@ The twelve network-audit switches with hooks that change native behaviour (all l
 | `multiplayer_lobby_window_guard` | [multiplayer_lobby_window_guard](../src/fixes/multiplayer_lobby_window_guard/) | Treats the name as empty and skips the missing control. [Finding](IRoN_Findings.md#english) |
 | `multiplayer_team_rules` | [multiplayer_team_rules](../src/fixes/multiplayer_team_rules/) | Clears the byte in the constructor. [Finding](IRoN_Findings.md#english) |
 | `multiplayer_package_guard` | [multiplayer_package_guard](../src/fixes/multiplayer_package_guard/) | Rejects slots outside 0 to 7 and negative lengths. Lengths above the native buffer of 518 bytes are not rejected. [Finding](IRoN_Findings.md#english) |
-| `multiplayer_login_wait` | [multiplayer_login_wait](../src/fixes/multiplayer_login_wait/) | Writes the error only while the wait that started the login still runs. [Finding](IRoN_Findings.md#english) |
+| `multiplayer_login_wait` | [multiplayer_login_wait](../src/fixes/multiplayer_login_wait/) | Writes the error only while the wait that started the login still runs. Ignores unrequested Steam ticket answers during a login. [Finding](IRoN_Findings.md#english) |
 | `multiplayer_lobby_initialization` | [multiplayer_lobby_initialization](../src/fixes/multiplayer_lobby_initialization/) | Initializes the update byte on lobby object construction. |
 | `multiplayer_start_attempt` | [multiplayer_start_attempt](../src/fixes/multiplayer_start_attempt/) | Binds start and cancel completions to the corresponding lobby attempt and its SetupWin. |
 | `multiplayer_connection_deadline` | [multiplayer_connection_deadline](../src/fixes/multiplayer_connection_deadline/) | Keeps the connection deadline and cancel state consistent when leaving the modal path. |
@@ -202,7 +202,7 @@ Die zwölf Schalter aus dem Netzwerk-Audit, deren Hooks natives Verhalten änder
 | `multiplayer_lobby_window_guard` | [multiplayer_lobby_window_guard](../src/fixes/multiplayer_lobby_window_guard/) | Behandelt den Namen als leer und überspringt das fehlende Feld. [Befund](IRoN_Findings.md#deutsch) |
 | `multiplayer_team_rules` | [multiplayer_team_rules](../src/fixes/multiplayer_team_rules/) | Setzt das Byte im Konstruktor auf null. [Befund](IRoN_Findings.md#deutsch) |
 | `multiplayer_package_guard` | [multiplayer_package_guard](../src/fixes/multiplayer_package_guard/) | Lehnt Plätze außerhalb von 0 bis 7 und negative Längen ab. Längen über dem originalen Puffer von 518 Bytes werden nicht abgelehnt. [Befund](IRoN_Findings.md#deutsch) |
-| `multiplayer_login_wait` | [multiplayer_login_wait](../src/fixes/multiplayer_login_wait/) | Schreibt den Fehler nur, solange das zugehörige Warten läuft. [Befund](IRoN_Findings.md#deutsch) |
+| `multiplayer_login_wait` | [multiplayer_login_wait](../src/fixes/multiplayer_login_wait/) | Schreibt den Fehler nur, solange das zugehörige Warten läuft. Ignoriert nicht angeforderte Steam-Ticketantworten bei bestehender Anmeldung. [Befund](IRoN_Findings.md#deutsch) |
 | `multiplayer_lobby_initialization` | [multiplayer_lobby_initialization](../src/fixes/multiplayer_lobby_initialization/) | Initialisiert das Update-Byte beim Bau des Lobbyobjekts. |
 | `multiplayer_start_attempt` | [multiplayer_start_attempt](../src/fixes/multiplayer_start_attempt/) | Bindet Start- und Abbruchabschlüsse an ihren Lobbyversuch und dessen SetupWin. |
 | `multiplayer_connection_deadline` | [multiplayer_connection_deadline](../src/fixes/multiplayer_connection_deadline/) | Hält Verbindungsfrist und Abbruchzustand beim Wechsel aus dem Modalpfad konsistent. |

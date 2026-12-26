@@ -399,6 +399,11 @@ Image* login_image;
 void* login_callable[2];
 const void* login_text;
 bool login_fails_in_time;
+int login_session;
+int __fastcall session_status(void*, void*) { return login_session; }
+void* login_service_table[8]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, reinterpret_cast<void*>(session_status)};
+void* login_service[1]{login_service_table};
+void* __cdecl service() { return login_service; }
 void __cdecl during_wait() {
     std::array<std::uint32_t, 10> error{};
     login_callable[0] = login_image->base + 0x73ed00;
@@ -417,6 +422,10 @@ void login(Image& image) {
     image.code(0x19e2fa, {0x8b, 0xe5, 0x5d, 0xc3});
     image.code(0x19e865, {0x8b, 0xe5, 0x5d, 0xc2, 8, 0});
     image.code(0x5b119, {0x8b, 0x09, 0x89, 0x11, 0x5d, 0xc2, 4, 0});
+    // ticket handler after its hooked start: byte [ecx+0x3d] = 1 / pop ebp / ret 4.
+    image.code(0x62c12a, {0xc6, 0x41, 0x3d, 1, 0x5d, 0xc2, 4, 0});
+    image.at<void*>(0x6c503c) = reinterpret_cast<void*>(service);
+    const auto answer = reinterpret_cast<void (__fastcall*)(void*, void*, const int*)>(image.base + 0x62c120);
     const auto wait = reinterpret_cast<void (__fastcall*)(void*, void*)>(image.base + 0x19e2f0);
     const auto report = reinterpret_cast<void (__fastcall*)(void*, void*, const void*)>(image.base + 0x5b110);
     with_hooks(image, rf::multiplayer_login_wait::hooks_at(address(image.base)), [&] {
@@ -432,6 +441,13 @@ void login(Image& image) {
         check(first[1] != login_callable[1], "each wait has its own ticket");
         report(first, nullptr, "older");
         check(!login_text, "older ticket dropped");
+        for (login_session = 0; login_session < 4; ++login_session) for (byte requested = 0; requested < 2; ++requested) {
+            std::array<byte, 0x40> authentication{};
+            authentication[0x3c] = requested;
+            const int message[2]{1, 1};
+            answer(authentication.data(), nullptr, message);
+            check(authentication[0x3d] == (requested || login_session == 0), "only an unrequested answer during a login is ignored");
+        }
     });
 }
 }

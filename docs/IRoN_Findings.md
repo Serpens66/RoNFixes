@@ -6,7 +6,7 @@
 
 **Soul (soul-builds)** documented and fixed these faults in [IRoN / RoN-Fix](https://github.com/soul-builds/RoN-Fix/tree/b12f1112bba1e21ed5c49092ecd457f0d43af34c) 2.5.2, commit `b12f111`, MIT License. The entries marked CBP were fixed earlier in the [Community Balance/Bugfix Patch](https://github.com/MHLoppy) Alpha 11 by **MHLoppy** and the CBP contributors; IRoN reimplemented them for EE 2024. We checked each fault statically in the original files of Steam build `14787288` before adding a fix.
 
-`single_collector` adapts IRoN's rule and search radius, and `multiplayer_login_wait` its ticket approach. Their [license notice](../src/fixes/single_collector/IRoN-LICENSE.md) is part of the package. The other fixes are separate implementations.
+`single_collector` adapts IRoN's rule and search radius, and `multiplayer_login_wait` its ticket approach and its rule for unrequested ticket answers. Their [license notice](../src/fixes/single_collector/IRoN-LICENSE.md) is part of the package. The other fixes are separate implementations.
 
 Required settings must match for all players. RVAs refer to `riseofnations.exe` (rise), `dssl.dll` and `d3dgl.dll`.
 
@@ -26,7 +26,7 @@ Required settings must match for all players. RVAs refer to `riseofnations.exe` 
 | [`multiplayer_lobby_window_guard`](../src/fixes/multiplayer_lobby_window_guard/) | local | rise+0x1BD254, 0x1BC60E, 0x1BC773 | `SetupWin::check_local_connected` reads the text of a player without a name through null. `SetupWin::countdown` uses a control lookup without checking the result. | Treats the name as empty and skips the missing control. | IRoN |
 | [`multiplayer_team_rules`](../src/fixes/multiplayer_team_rules/) | local | rise+0x1C8BC5 | `SetupWin::validate_start` reads a ranked-game byte that no code initializes. Leftover memory can reject teams of 2, 3 or 4. | Clears the byte in the constructor. | IRoN |
 | [`multiplayer_package_guard`](../src/fixes/multiplayer_package_guard/) | local | rise+0x53FCD0, 0x558C20 | `process_command_package_data` uses a signed length and player slot unchecked. `process_drop_vote` uses a slot byte unchecked as array index. | Rejects slots outside 0 to 7 and negative lengths. Lengths above the native buffer of 518 bytes are not rejected. | IRoN |
-| [`multiplayer_login_wait`](../src/fixes/multiplayer_login_wait/) | local | rise+0x19E2F0, 0x19E860, 0x05B110 | The login error callback keeps a pointer to a text on the stack of `validate_online_status`. A later Steam message can run it after that function returned. | Writes the error only while the wait that started the login still runs. | IRoN |
+| [`multiplayer_login_wait`](../src/fixes/multiplayer_login_wait/) | local | rise+0x19E2F0, 0x19E860, 0x05B110, 0x62C120 | The login error callback keeps a pointer to a text on the stack of `validate_online_status`. A later Steam message can run it after that function returned. The ticket handler also logs in again for answers nobody requested, and the lobby browser closes. | Writes the error only while the wait that started the login still runs. Ignores unrequested answers unless there is no login. | IRoN |
 
 ## Evidence and limits
 
@@ -34,7 +34,12 @@ Required settings must match for all players. RVAs refer to `riseofnations.exe` 
 - Single-player matches with the fixes off and on (26 December 2026) showed the original fault and the corrected result for `offmap_lookup`, `chinese_assimilation`, `persian_capitals`, `nomad_attrition`, `single_collector`, `random_start_spread` and `capital_move_notice`. For `random_start_spread` this covers the drawn nations, not positions and colors.
 - `recording_shutdown`: closing a recording with released mod folders crashed the original game in a match and succeeded with the fix. This reproduces the state at process exit, not a complete exit. Forcing an exit during a match ran into another original crash in `Console::~Console` first, with and without the fix, so such an exit can still crash.
 - `missing_gather_target` skipped an order to an empty slot in a match. The original was not run with that order. `sound_path_lifetime` was active in a match with sound at volume 0; its effect was not observed separately.
-- Not tested in the game: `display_mode_index` and the four `multiplayer_*` fixes. Online sessions with several PCs, replays and old saves have not been tested with any of these fixes.
+- An online match on two PCs with the online and gameplay fixes on (26 December 2026, two players and two AIs, Teams of 2) stayed in sync at every compared frame. The guest had left and rejoined the lobby before.
+- `multiplayer_login_wait`: Steam sent ticket answers that nobody had requested. Without this rule such answers restarted the online session, which closed the lobby browser and once left an empty public lobby behind. With it the session stayed connected. A late login error was not observed.
+- `multiplayer_team_rules`: the uninitialized ranked-game byte held leftover nonzero values on both PCs before the fix cleared it. The rejection itself was not provoked with the original.
+- `multiplayer_package_guard`: both PCs dropped two malformed command packages and one malformed vote. They were created locally, not received over the network.
+- `multiplayer_lobby_window_guard` was active in the lobby and countdown, but its two rare states did not occur.
+- Not tested in the game: `display_mode_index`, replays and old saves.
 - IRoN reports crashes on exit from stale sound owners. The stale pointer in `DSSLSound::play` explains such a crash, but it has not been matched to one of those dumps. IRoN clears the owners at exit, while this fix detaches the path when it is replaced.
 - A lookup that returns no countdown control has not been observed. Other callers of the same lookup check for that result.
 
@@ -46,7 +51,7 @@ Required settings must match for all players. RVAs refer to `riseofnations.exe` 
 
 **Soul (soul-builds)** dokumentierte und behob diese Fehler in [IRoN / RoN-Fix](https://github.com/soul-builds/RoN-Fix/tree/b12f1112bba1e21ed5c49092ecd457f0d43af34c) 2.5.2, Commit `b12f111`, MIT-Lizenz. Die mit CBP gekennzeichneten Einträge korrigierten **MHLoppy** und die CBP-Mitwirkenden bereits in Alpha 11 des [Community Balance/Bugfix Patch](https://github.com/MHLoppy). IRoN setzte sie für EE 2024 neu um. Vor der Übernahme haben wir jeden Fehler statisch in den Originaldateien des Steam-Builds `14787288` geprüft.
 
-`single_collector` übernimmt in angepasster Form Regel und Suchradius aus IRoN, `multiplayer_login_wait` den Ansatz mit Kennzeichen. Der zugehörige [Lizenzhinweis](../src/fixes/single_collector/IRoN-LICENSE.md) liegt dem Paket bei. Die übrigen Fixes sind eigene Umsetzungen.
+`single_collector` übernimmt in angepasster Form Regel und Suchradius aus IRoN, `multiplayer_login_wait` den Ansatz mit Kennzeichen und die Regel für nicht angeforderte Ticketantworten. Der zugehörige [Lizenzhinweis](../src/fixes/single_collector/IRoN-LICENSE.md) liegt dem Paket bei. Die übrigen Fixes sind eigene Umsetzungen.
 
 Pflichtschalter müssen bei allen Spielern übereinstimmen. Die RVAs beziehen sich auf `riseofnations.exe` (rise), `dssl.dll` und `d3dgl.dll`.
 
@@ -66,7 +71,7 @@ Pflichtschalter müssen bei allen Spielern übereinstimmen. Die RVAs beziehen si
 | [`multiplayer_lobby_window_guard`](../src/fixes/multiplayer_lobby_window_guard/) | lokal | rise+0x1BD254, 0x1BC60E, 0x1BC773 | `SetupWin::check_local_connected` liest den Text eines Spielers ohne Namen über einen Nullzeiger. `SetupWin::countdown` verwendet eine Feldsuche ohne Prüfung des Ergebnisses. | Behandelt den Namen als leer und überspringt das fehlende Feld. | IRoN |
 | [`multiplayer_team_rules`](../src/fixes/multiplayer_team_rules/) | lokal | rise+0x1C8BC5 | `SetupWin::validate_start` liest ein Ranglisten-Byte, das kein Code initialisiert. Speicherreste können Teams aus 2, 3 oder 4 ablehnen. | Setzt das Byte im Konstruktor auf null. | IRoN |
 | [`multiplayer_package_guard`](../src/fixes/multiplayer_package_guard/) | lokal | rise+0x53FCD0, 0x558C20 | `process_command_package_data` verwendet Länge und Spielerplatz mit Vorzeichen ungeprüft. `process_drop_vote` verwendet ein Platzbyte ungeprüft als Feldindex. | Lehnt Plätze außerhalb von 0 bis 7 und negative Längen ab. Längen über dem originalen Puffer von 518 Bytes werden nicht abgelehnt. | IRoN |
-| [`multiplayer_login_wait`](../src/fixes/multiplayer_login_wait/) | lokal | rise+0x19E2F0, 0x19E860, 0x05B110 | Die Fehlerrückmeldung der Anmeldung behält einen Zeiger auf einen Text im Stack von `validate_online_status`. Eine spätere Steam-Nachricht kann sie nach dem Ende der Funktion ausführen. | Schreibt den Fehler nur, solange das zugehörige Warten läuft. | IRoN |
+| [`multiplayer_login_wait`](../src/fixes/multiplayer_login_wait/) | lokal | rise+0x19E2F0, 0x19E860, 0x05B110, 0x62C120 | Die Fehlerrückmeldung der Anmeldung behält einen Zeiger auf einen Text im Stack von `validate_online_status`. Eine spätere Steam-Nachricht kann sie nach dem Ende der Funktion ausführen. Außerdem meldet sich der Ticketempfänger auch bei nicht angeforderten Antworten neu an, und der Spiel-Browser schließt. | Schreibt den Fehler nur, solange das zugehörige Warten läuft. Ignoriert nicht angeforderte Antworten, sofern eine Anmeldung besteht oder läuft. | IRoN |
 
 ## Nachweise und Grenzen
 
@@ -74,6 +79,11 @@ Pflichtschalter müssen bei allen Spielern übereinstimmen. Die RVAs beziehen si
 - Einzelspielerpartien mit aus- und eingeschalteten Fixes (26.12.2026) zeigten den Originalfehler und das korrigierte Ergebnis für `offmap_lookup`, `chinese_assimilation`, `persian_capitals`, `nomad_attrition`, `single_collector`, `random_start_spread` und `capital_move_notice`. Bei `random_start_spread` gilt das für die gezogenen Völker, nicht für Positionen und Farben.
 - `recording_shutdown`: Das Schließen einer Aufnahme mit bereits freigegebenen Modordnern ließ das Originalspiel in einer Partie abstürzen und gelang mit dem Fix. Das stellt den Zustand beim Prozessende nach, kein vollständiges Beenden. Ein erzwungenes Beenden mitten in der Partie traf mit und ohne Fix zuerst auf einen anderen Absturz des Originals in `Console::~Console`. Es kann also weiterhin abstürzen.
 - `missing_gather_target` übersprang in einer Partie einen Befehl auf einen leeren Platz. Das Original wurde mit diesem Befehl nicht ausgeführt. `sound_path_lifetime` war in einer Partie mit Ton bei Lautstärke 0 aktiv, seine Wirkung wurde nicht gesondert beobachtet.
-- Nicht im Spiel getestet: `display_mode_index` und die vier `multiplayer_*`-Fixes. Onlinepartien mit mehreren PCs, die Wiedergabe von Aufnahmen und alte Spielstände sind mit allen diesen Fixes ungeprüft.
+- Eine Onlinepartie auf zwei PCs mit den Online- und Spielfixes (26.12.2026, zwei Spieler und zwei KIs, Zweier-Teams) blieb in jedem verglichenen Bild synchron. Zuvor hatte der Gast die Lobby verlassen und war wieder beigetreten.
+- `multiplayer_login_wait`: Steam schickte Ticketantworten, die niemand angefordert hatte. Ohne diese Regel starteten solche Antworten die Onlinesitzung neu. Das schloss den Spiel-Browser und ließ einmal eine leere öffentliche Lobby zurück. Mit der Regel blieb die Sitzung verbunden. Ein verspäteter Anmeldefehler trat nicht auf.
+- `multiplayer_team_rules`: Das nicht initialisierte Ranglistenbyte enthielt auf beiden PCs Speicherreste ungleich null, bevor der Fix es löschte. Die Ablehnung selbst wurde mit dem Original nicht herbeigeführt.
+- `multiplayer_package_guard`: Beide PCs verwarfen zwei fehlerhafte Befehlspakete und eine fehlerhafte Abstimmung. Sie wurden lokal erzeugt, nicht über das Netzwerk empfangen.
+- `multiplayer_lobby_window_guard` war in Lobby und Countdown aktiv, die beiden seltenen Zustände traten nicht auf.
+- Nicht im Spiel getestet: `display_mode_index`, die Wiedergabe von Aufnahmen und alte Spielstände.
 - IRoN berichtet von Abstürzen beim Beenden durch veraltete Klangverweise. Der veraltete Zeiger in `DSSLSound::play` erklärt einen solchen Absturz, wurde aber keinem dieser Dumps zugeordnet. IRoN löscht die Verweise beim Beenden, dieser Fix löst den Pfad bereits beim Ersetzen.
 - Eine Suche ohne gefundenes Countdown-Feld wurde nicht beobachtet. Andere Aufrufer derselben Suche prüfen diesen Fall.

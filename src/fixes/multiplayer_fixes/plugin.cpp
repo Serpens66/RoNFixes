@@ -130,7 +130,7 @@ constexpr std::array game_modules{
         rf::multiplayer_team_rules::check, rf::multiplayer_team_rules::hooks},
     FixModule{"multiplayer_package_guard", "Reject malformed command packages and drop votes",
         rf::multiplayer_package_guard::check, rf::multiplayer_package_guard::hooks},
-    FixModule{"multiplayer_login_wait", "Ignore login errors that arrive after the wait ended",
+    FixModule{"multiplayer_login_wait", "Ignore late login errors and unrequested Steam login tickets",
         rf::multiplayer_login_wait::check, rf::multiplayer_login_wait::hooks},
     FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",
               multiplayer_lobby_initialization::check, multiplayer_lobby_initialization::hooks},
