@@ -52,6 +52,7 @@ static void check_profiles(const std::filesystem::path& profiles) {
                               "object_mask_damage", "offmap_lookup", "missing_gather_target", "chinese_assimilation",
                               "persian_capitals", "nomad_attrition", "single_collector", "random_start_spread",
                               "capital_move_notice", "recording_shutdown", "sound_path_lifetime", "display_mode_index",
+                              "large_woods", "replay_fast_read",
                               "multiplayer_fixes"})
         check(standard.plugins.at(plugin), plugin);
     check(!standard.plugins.at("graphics_device_diagnostics"), "standard: diagnostics plugin off");

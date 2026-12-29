@@ -41,6 +41,9 @@
 #include "fixes/multiplayer_team_rules/module.hpp"
 #include "fixes/multiplayer_package_guard/module.hpp"
 #include "fixes/multiplayer_login_wait/module.hpp"
+#include "fixes/multiplayer_drop_turn/module.hpp"
+#include "fixes/multiplayer_room_values/module.hpp"
+#include "fixes/multiplayer_start_countdown/module.hpp"
 #include "fixes/multiplayer_pump_counter/module.hpp"
 #include "fixes/multiplayer_oos_donor/module.hpp"
 #include "fixes/multiplayer_group_cache/module.hpp"
@@ -135,6 +138,12 @@ constexpr std::array game_modules{
         rf::multiplayer_package_guard::check, rf::multiplayer_package_guard::hooks},
     FixModule{"multiplayer_login_wait", "Ignore late login errors and unrequested Steam login tickets",
         rf::multiplayer_login_wait::check, rf::multiplayer_login_wait::hooks},
+    FixModule{"multiplayer_drop_turn", "Drop a player at the same turn on every PC",
+        rf::multiplayer_drop_turn::check, rf::multiplayer_drop_turn::hooks},
+    FixModule{"multiplayer_room_values", "Ignore unknown map and category numbers of online rooms",
+        rf::multiplayer_room_values::check, rf::multiplayer_room_values::hooks},
+    FixModule{"multiplayer_start_countdown", "Stop the start countdown when a player leaves",
+        rf::multiplayer_start_countdown::check, rf::multiplayer_start_countdown::hooks},
     FixModule{"multiplayer_lobby_initialization", "Initialize lobby update state",
               multiplayer_lobby_initialization::check, multiplayer_lobby_initialization::hooks},
 };

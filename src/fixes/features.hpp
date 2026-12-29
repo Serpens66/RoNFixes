@@ -39,6 +39,8 @@ inline constexpr Feature features[]{
     {"multiplayer_drop_quorum"},
     // Required (conservative): changes what this PC resends for a dropped player.
     {"multiplayer_drop_resend"},
+    // Required: every peer must drop the player at the same turn.
+    {"multiplayer_drop_turn"},
     {"multiplayer_endpoint_identity", FeatureTarget::proxy},
     {"multiplayer_event_batch", FeatureTarget::proxy, {"multiplayer_callback_lifetime"}},
     // Local: only changes what this PC sends; receivers are unchanged.
@@ -92,6 +94,8 @@ inline constexpr Feature features[]{
     {"multiplayer_reserved_sentinel", FeatureTarget::proxy},
     // Required: changes the sent checksum totals; a mixed setting reports a desync.
     {"multiplayer_rng_checksum"},
+    // Local: only what this PC shows for unknown values in the room list.
+    {"multiplayer_room_values", FeatureTarget::none, {}, {}, false},
     {"multiplayer_saved_transition", FeatureTarget::proxy},
     // Required: a deterministic script seed changes the simulation of every peer.
     {"multiplayer_script_seed"},
@@ -101,6 +105,8 @@ inline constexpr Feature features[]{
     // Local: only delays this PC's own peer check by one call after a local stall.
     {"multiplayer_stall_guard", FeatureTarget::net, {}, {}, false},
     {"multiplayer_start_attempt", FeatureTarget::proxy},
+    // Local: the host uses the native cancellation; a guest only catches up with a start the others already made.
+    {"multiplayer_start_countdown", FeatureTarget::none, {}, {}, false},
     // Local: only the host's own check of the chosen teams reads this flag.
     {"multiplayer_team_rules", FeatureTarget::none, {}, {}, false},
     {"multiplayer_text_transport", FeatureTarget::proxy,

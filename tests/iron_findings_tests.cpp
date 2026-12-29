@@ -3,17 +3,22 @@
 // hooks there and removes them again. Nothing is written to the game directory.
 #include "fixes/capital_move_notice/module.hpp"
 #include "fixes/display_mode_index/module.hpp"
+#include "fixes/large_woods/module.hpp"
 #include "fixes/missing_gather_target/module.hpp"
 #include "fixes/multiplayer_boot_pending/module.hpp"
+#include "fixes/multiplayer_drop_turn/module.hpp"
 #include "fixes/multiplayer_lobby_window_guard/module.hpp"
 #include "fixes/multiplayer_login_wait/module.hpp"
 #include "fixes/multiplayer_package_guard/module.hpp"
+#include "fixes/multiplayer_room_values/module.hpp"
+#include "fixes/multiplayer_start_countdown/module.hpp"
 #include "fixes/multiplayer_team_rules/module.hpp"
 #include "fixes/nomad_attrition/module.hpp"
 #include "fixes/offmap_lookup/module.hpp"
 #include "fixes/persian_capitals/module.hpp"
 #include "fixes/random_start_spread/module.hpp"
 #include "fixes/recording_shutdown/module.hpp"
+#include "fixes/replay_fast_read/module.hpp"
 #include "fixes/single_collector/module.hpp"
 #include "fixes/sound_path_lifetime/module.hpp"
 #include "relocate_image.hpp"
@@ -61,6 +66,27 @@ struct Image {
         base[rva] = opcode;
         at<std::uint32_t>(rva + 1) = address(target) - address(base + rva + 5);
     }
+    // Binds the C runtime functions of the image, for cases that run original code which calls them.
+    std::map<std::string, void**> bind_runtime() {
+        std::map<std::string, void**> slots;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const auto* library = &at<IMAGE_IMPORT_DESCRIPTOR>(nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+        for (; library->Name; ++library) {
+            const std::string name = &at<char>(library->Name);
+            if (!name.starts_with("api-ms-win-crt-") && name != "VCRUNTIME140.dll") continue;
+            const auto module = LoadLibraryA(name.c_str());
+            check(module, "load " + name);
+            const auto* names = &at<std::uint32_t>(library->OriginalFirstThunk);
+            auto* targets = &at<void*>(library->FirstThunk);
+            for (; *names; ++names, ++targets) {
+                if (*names & IMAGE_ORDINAL_FLAG32) continue;
+                const char* function = &at<char>(*names + 2);
+                *targets = reinterpret_cast<void*>(GetProcAddress(module, function));
+                slots[function] = targets;
+            }
+        }
+        return slots;
+    }
 };
 
 // Installs, runs the body, removes, compares every byte, and checks that changed originals are refused.
@@ -93,6 +119,68 @@ void call(const Hooks& hooks, std::string_view name, safetyhook::Context& contex
     reinterpret_cast<safetyhook::MidHookFn>(find(hooks, name).destination)(context);
 }
 
+int __fastcall yes(void*, void*) { return 1; }
+std::array<int, 3> order_target;
+void* order_table[0xc0 / 4];
+void* unit_order[1]{order_table};
+void* __fastcall fake_order(void*, void*) { return unit_order; }
+int* __fastcall fake_target(void*, void*) { return order_target.data(); }
+
+// GroupData::get_loc: leader position + stored group target - target of the leader's order.
+void group_places(Image& image) {
+    std::array<int, 2> world{4, 3};                     // path cells of 0x300 units
+    image.at<int*>(0x8061d0) = world.data();
+    image.jump(0x20b030, reinterpret_cast<void*>(fake_order));
+    order_table[0xb8 / 4] = reinterpret_cast<void*>(fake_target);
+    std::array<void*, 0xdc / 4> table{};
+    table[0x18 / 4] = table[0xbc / 4] = table[0xd8 / 4] = reinterpret_cast<void*>(yes);
+    std::array<std::uint32_t, 0x20> unit{};
+    unit[0] = address(table.data());
+    void* units[1]{unit.data()};
+    image.at<void**>(0x80ab84) = image.at<void**>(0x80aec0) = units;
+    std::vector<int> group(0x900 / 4);
+    auto* bytes = reinterpret_cast<byte*>(group.data());
+    const auto locate = reinterpret_cast<int (__fastcall*)(int*, void*, int*, int*, int*)>(image.base + 0x30e030);
+    struct Place { int result, x, y; bool operator==(const Place&) const = default; };
+    const auto place = [&](int leader_x, int leader_y, int target_x, int target_y, int step_x, int step_y) {
+        group[3] = 1; bytes[0x49] = 1;                  // one member, named directly by the list
+        unit[4] = static_cast<unsigned>(leader_x) ^ 0x63637u; unit[5] = static_cast<unsigned>(leader_y) ^ 0x63637u;
+        group[6] = target_x; group[7] = target_y;
+        order_target = {0, target_x + step_x, target_y + step_y};
+        Place at{};
+        at.result = locate(group.data(), nullptr, &at.x, &at.y, nullptr);
+        check(group[6] == target_x && group[7] == target_y, "group target unchanged");
+        return at;
+    };
+    constexpr int width = 4 * 0x300, height = 3 * 0x300;
+    const auto every = [&](bool fixed) {
+        int outside = 0;
+        for (int x : {0, 700, width - 1}) for (int y : {0, 900, height - 1}) for (int tx : {-1, 0, 1500, width - 1})
+            for (int ty : {0, 1200, height - 1}) for (int dx : {-200, 0, 200}) for (int dy : {-200, 0, 200}) {
+                const auto distance = [](int a, int b) { return std::max(std::abs(a), std::abs(b)) + std::min(std::abs(a), std::abs(b)) / 2; };
+                Place expected{0, x, y};
+                if (tx >= 0) {
+                    if (distance(x - tx, y - ty) <= 0x180) expected = {0, tx, ty};
+                    else if (distance(dx, dy) <= 0x180) expected = {0, x - dx, y - dy};
+                }
+                const bool off = expected.x < 0 || expected.y < 0 || expected.x >= width || expected.y >= height;
+                outside += off;
+                if (off && fixed) expected = {0, x, y};
+                check(place(x, y, tx, ty, dx, dy) == expected, "group place");
+            }
+        check(outside > 100, "places outside the map");
+    };
+    every(false);
+    with_hooks(image, rf::offmap_lookup::hooks_at(address(image.base)), [&] {
+        every(true);
+        check(place(-50, height + 9, -1, 0, 0, 0) == Place{0, 0, height - 1}, "a leader outside is clamped");
+        group[3] = 0; bytes[0x49] = 0;
+        image.code(0x30ccb0, {0x83, 0xc8, 0xff, 0xc2, 4, 0});   // find_leader: none
+        int x = -5, y = -6;
+        check(locate(group.data(), nullptr, &x, &y, nullptr) == 1 && x == -5 && y == -6, "empty group stays native");
+    });
+}
+
 void offmap(Image& image) {
     std::array<std::uint16_t, 12> terrain{};            // 4 x 3 cells
     terrain[0] = 0x20; terrain[11] = 0x20;              // water in two corners
@@ -112,6 +200,7 @@ void offmap(Image& image) {
         for (int x : {-2000000, -1, 4, 2000000}) for (int y : {-2000000, -1, 3, 2000000})
             check(lookup(x, y, 1, 1) == native.at({x < 0 ? 0 : 3, y < 0 ? 0 : 2, 1, 1}), "outside uses the nearest cell");
     });
+    group_places(image);
 }
 
 void gather(Image& image) {
@@ -492,6 +581,562 @@ void login(Image& image) {
         }
     });
 }
+
+// Replaces the body behind an inline-hooked entry whose overwritten instructions pushed "extra" bytes after ebp.
+void replace_body(Image& image, std::uint32_t rva, void* target) {
+    image.code(rva, {0x8b, 0xe5, 0x5d});                // mov esp,ebp / pop ebp
+    image.jump(rva + 3, target);
+}
+
+struct DropMatch {
+    static constexpr int first = 90, end = 125, unknown = 0xfffffff;
+    struct Fifo { int front, next, length, unread; };
+    Image& image;
+    std::vector<byte> game = std::vector<byte>(0x900);
+    std::array<std::array<int, 3>, 8> drops{};
+    std::array<int, 8> pendings{};
+    int& turn;
+    std::array<int, 8> left{};
+    static inline DropMatch* current;
+
+    explicit DropMatch(Image& target) : image(target), turn(target.at<int>(0xa8ff84)) {
+        current = this;
+        image.at<byte*>(0x8061ec) = game.data();
+        image.at<void*>(0xaae41c + 0xc) = drops.data();
+        image.at<void*>(0xaae400 + 0xc) = image.at<void*>(0xaae3e4 + 0xc) = pendings.data();
+        image.at<int>(0xaae41c) = image.at<int>(0xaae400) = image.at<int>(0xaae3e4) = 0;
+        for (int slot = 0; slot < 8; ++slot) std::memset(&fifo(slot), 0, 0x29f0);
+        join(0);
+        turn = first;
+    }
+    short& flags(int slot) { return *reinterpret_cast<short*>(&game[0x74 + 0x8c * slot]); }
+    void*& peer(int slot) { return *reinterpret_cast<void**>(&game[0xc0 + 0x8c * slot]); }
+    Fifo& fifo(int slot) { return image.at<Fifo>(0xa901a0 + 0x29f0 * slot); }
+    int* package(int slot, int index) { return &image.at<int>(0xa901a0 + 0x29f0 * slot + 0x10 + 0x218 * (index % 20)); }
+    int& count() { return image.at<int>(0xaae41c); }
+    void join(int slot) { flags(slot) = 1; peer(slot) = &game[0]; }
+    void give(int slot, int stamp) {
+        auto& queue = fifo(slot);
+        auto* entry = package(slot, queue.front + queue.length);
+        entry[0] = stamp; entry[1] = slot; entry[2] = 1;
+        ++queue.length; ++queue.unread;
+    }
+    void lose(int slot, int number) { peer(slot) = nullptr; drops[count()++] = {slot, number, 3}; }
+    void head() {
+        *reinterpret_cast<int*>(&game[0x550]) = turn * 3;   // frames run ahead of turns
+        reinterpret_cast<void (__fastcall*)(void*, void*)>(image.base + 0x5598b0)(nullptr, nullptr);
+    }
+    // The part of the turn loop that runs one slot. False: waits for the package.
+    bool run(int slot, int stamp) {
+        if ((flags(slot) & 0x1d9) != 1) return true;
+        auto& queue = fifo(slot);
+        if (!queue.unread) return peer(slot) == nullptr;
+        check(package(slot, queue.next)[0] == stamp, "the turn loop meets the package of its turn");
+        package(slot, queue.next)[2] = 0;
+        queue.next = (queue.next + 1) % 20;
+        --queue.unread;
+        for (; queue.length > 3; --queue.length) queue.front = (queue.front + 1) % 20;
+        return true;
+    }
+};
+void __fastcall fake_command(void*, void*, const void*, int) {}
+void __fastcall fake_drop(void*, void*, int slot, int option) {
+    check(option == 3, "drop option");
+    DropMatch::current->left[slot] = DropMatch::current->turn;
+    DropMatch::current->flags(slot) |= 0x10;
+}
+
+void drop_turn(Image& image) {
+    image.jump(0x54bae0, reinterpret_cast<void*>(fake_command));
+    image.jump(0x559500, reinterpret_cast<void*>(fake_drop));
+    // One PC that holds the lost player's packages up to "have" and gets the rest up to "last" with the drop.
+    const auto lost = [&](int have, int last, bool noted) {
+        DropMatch match(image);
+        match.join(2);
+        for (int i = DropMatch::first; i <= have; ++i) match.give(2, i);
+        while (match.turn < DropMatch::end) {
+            match.head();
+            const int stamp = match.turn++;
+            if (match.run(2, stamp)) continue;
+            for (int i = stamp; i <= last; ++i) match.give(2, i);
+            match.lose(2, noted ? last : DropMatch::unknown);
+            check(match.run(2, stamp), "goes on after the drop");
+        }
+        return match.left[2];
+    };
+    // The player resigned in "out"; this PC took "more" packages after it and lists the drop "later" turns after it.
+    const auto resigned = [&](int out, int more, int later) {
+        DropMatch match(image);
+        match.join(2);
+        for (int i = DropMatch::first; i <= out + more; ++i) match.give(2, i);
+        while (match.turn < DropMatch::end) {
+            match.head();
+            const int stamp = match.turn++;
+            match.run(2, stamp);
+            if (stamp == out) match.flags(2) |= 0x40;
+            if (stamp == out + later) match.lose(2, out + more);
+        }
+        return match.left[2];
+    };
+    for (int have : {98, 99, 100}) check(lost(have, 100, true) == have + 2, "the original drops at each PC's own next turn");
+    check(lost(99, 100, false) == 0, "the original never drops a player without a number");
+    with_hooks(image, rf::multiplayer_drop_turn::hooks_at(address(image.base)), [&] {
+        for (int last : {98, 99, 100}) for (int have = 97; have <= last; ++have) for (bool noted : {true, false})
+            check(lost(have, last, noted) == last + 3, "every PC drops three turns after the last package");
+        for (int more : {0, 1, 2}) for (int later : {0, 1, 2})
+            check(resigned(100, more, later) == 103, "after a resignation its turn counts");
+        check(resigned(100, 2, 8) == 109, "a late drop of a resigned player is not delayed");
+        {
+            DropMatch match(image);                      // one entry due, another one kept back
+            for (int slot : {2, 5, 6}) match.join(slot);
+            match.turn = 100;
+            match.lose(5, 90); match.lose(2, 99); match.lose(6, DropMatch::unknown);
+            match.drops[3] = match.drops[1]; ++match.count();
+            image.at<int>(0xaae3e4) = 1; match.pendings[0] = 6;   // the original is about to note this number
+            match.head();
+            check(match.left[5] == 100 && !match.left[2] && !match.left[6] && match.count() == 3, "only the due player leaves");
+            check(match.drops[0] == std::array{2, 99, 3} && match.drops[1] == std::array{6, DropMatch::unknown, 3} &&
+                  match.drops[2] == match.drops[0], "kept entries stay unchanged");
+            match.turn = 102;
+            match.head();
+            check(match.left[2] == 102, "the kept player leaves later");
+        }
+        DropMatch match(image);
+        match.join(3);
+        const auto hooks = rf::multiplayer_drop_turn::hooks_at(address(image.base));
+        int stranger{};
+        std::array<signed char, 8> message{7};
+        const auto refused = [&](int slot, void* sender) {
+            message[5] = static_cast<signed char>(slot);
+            safetyhook::Context context{};
+            context.esi = address(message.data());
+            context.eax = address(sender);
+            call(hooks, "drop_turn_late_package", context);
+            return context.eip == address(image.base + 0x5510fd);
+        };
+        check(!refused(3, &stranger), "a player who is not lost");
+        match.lose(3, 99);
+        check(refused(3, &stranger) && !refused(4, &stranger), "late package of a lost player");
+        check(!refused(3, &match.game[0]), "a connected player resends it");
+        match.count() = 0;
+        image.at<int>(0xaae400) = 1; match.pendings[0] = 3;
+        check(refused(3, &stranger), "vote still open");
+    });
+}
+
+void room_values(Image& image) {
+    image.bind_runtime();
+    struct Row { const char* key; std::uint32_t table; int rows; };
+    constexpr Row rows[]{{"map_style", 0xa7fc08, 27}, {"map_size", 0xa7fc98, 7}, {"teamstyle", 0xa7fb18, 9},
+                         {"gamerules", 0xa7fb60, 5}, {"gamespeed", 0xa80278, 4}, {"cannontime", 0xa800d0, 6}};
+    for (const auto& row : rows) image.at<int>(row.table + 4) = row.rows;
+    std::array<char, 256> key{}, value{};
+    std::array<std::uint32_t, 0x28> room{};
+    room[0x84 / 4] = address(key.data()); room[0x88 / 4] = address(key.data() + key.size());
+    room[0x90 / 4] = address(value.data());
+    // The invitation calls from its own code: push [ebp+8] / call / pop ebp / ret 4.
+    image.code(0x2aba20, {0x55, 0x8b, 0xec, 0xff, 0x75, 8});
+    image.jump(0x2aba26, image.base + 0x6471c0, 0xe8);
+    image.code(0x2aba2b, {0x5d, 0xc2, 4, 0});
+    const auto from = [&](std::uint32_t rva, const char* name, int number) {
+        strcpy_s(key.data(), key.size(), name);
+        _itoa_s(number, value.data(), value.size(), 10);
+        return reinterpret_cast<int (__fastcall*)(void*, void*, const char*)>(image.base + rva)(room.data(), nullptr, name);
+    };
+    constexpr std::uint32_t list = 0x6471c0, invitation = 0x2aba20;
+    check(from(list, "map_style", 500) == 500 && from(list, "map_style", -3) == -3, "the original passes every number on");
+    with_hooks(image, rf::multiplayer_room_values::hooks_at(address(image.base)), [&] {
+        for (const auto& row : rows) for (int number = -3; number < row.rows + 3; ++number) {
+            const bool known = number >= 0 && number < row.rows;
+            check(from(list, row.key, number) == (known ? number : -1), "room list");
+            const bool size = std::string_view(row.key) == "map_size";
+            check(from(invitation, row.key, number) == (known || size ? number : 0), "invitation");
+        }
+        check(from(list, "players", 500) == 500, "other values stay native");
+        strcpy_s(key.data(), key.size(), "other");
+        check(reinterpret_cast<int (__fastcall*)(void*, void*, const char*)>(image.base + list)(room.data(), nullptr, "map_style") == -1,
+              "missing value stays native");
+    });
+}
+
+struct LobbyText {
+    std::array<wchar_t, 8> text{};
+    std::uint32_t length{}, capacity{7};
+    LobbyText() = default;
+    explicit LobbyText(const wchar_t* value) : length(static_cast<std::uint32_t>(std::wcslen(value))) { std::copy_n(value, length, text.data()); }
+};
+struct LobbyFixture {
+    std::array<byte, 0x3b * 8 + 8> seats{};
+    std::vector<byte> window = std::vector<byte>(0x3400);
+    std::array<byte, 0x60> own{};
+    std::array<void*, 12> network{};
+    std::vector<int> sent;
+    byte* seat(int slot) { return seats.data() + 0x3b * slot; }
+    void sit(int slot, const wchar_t* id, byte ready) {
+        const LobbyText text(id);
+        std::memcpy(seat(slot), &text, sizeof text);
+        for (int i = 0; i < 6; ++i) seat(slot)[0x34 + i] = static_cast<byte>(i ? 10 * slot + i : 0);
+        seat(slot)[0x3a] = ready;
+    }
+    int& evaluated() { return *reinterpret_cast<int*>(&window[0x1f44]); }
+};
+LobbyFixture* lobby_fixture;
+void* return_slot;
+void __fastcall fake_send(byte* lobby, void*, int slot, int) { check(lobby == lobby_fixture->seats.data(), "lobby data"); lobby_fixture->sent.push_back(slot); }
+void __fastcall fake_delete(void*, void*, LobbyText id) {
+    for (int i = 0; i < 8; ++i) {
+        auto* seat = lobby_fixture->seat(i);
+        if (seat[0x34] || std::memcmp(seat, &id, id.length * 2)) continue;
+        std::memset(seat, 0, 0x3b);
+        seat[0x34] = 4;
+        return;
+    }
+}
+
+void countdown(Image& image) {
+    void* table[5]{nullptr, nullptr, nullptr, nullptr, reinterpret_cast<void*>(is_host)};
+    LobbyFixture fixture;
+    lobby_fixture = &fixture;
+    fixture.network[0] = table;
+    fixture.network[0x28 / 4] = fixture.own.data();
+    image.at<void*>(0xa335c8) = fixture.network.data();
+    image.at<void*>(0x80622c) = fixture.seats.data();
+    image.at<void*>(0x8ab3a0) = fixture.window.data();
+    replace_body(image, 0x54fde5, reinterpret_cast<void*>(fake_delete));
+    image.jump(0x54ec40, reinterpret_cast<void*>(fake_send));
+    // Entry at the host's own kick call: keep the return address aside, call from the original place, return.
+    image.code(0x1ba7d0, {0x8f, 5});
+    image.at<void*>(0x1ba7d2) = &return_slot;
+    image.jump(0x1ba7d6, image.base + 0x1ba7e9);
+    image.code(0x1ba7ee, {0xff, 0x35});
+    image.at<void*>(0x1ba7f0) = &return_slot;
+    image.code(0x1ba7f4, {0xc3});
+    using Delete = void (__fastcall*)(void*, void*, LobbyText);
+    const auto room = [&](byte ready) {
+        for (int i = 0; i < 8; ++i) { std::memset(fixture.seat(i), 0, 0x3b); fixture.seat(i)[0x34] = 4; }
+        fixture.sit(0, L"host", ready); fixture.sit(1, L"anna", 1); fixture.sit(3, L"bert", 1);
+        fixture.sent.clear();
+        fixture.evaluated() = 0;
+    };
+    const auto leave = [&](const wchar_t* id, bool kick = false) {
+        reinterpret_cast<Delete>(image.base + (kick ? 0x1ba7d0 : 0x54fde0))(nullptr, nullptr, LobbyText(id));
+        return fixture.seat(0)[0x3a];
+    };
+    lobby_host = true;
+    room(5);
+    check(leave(L"anna") == 5 && leave(L"bert", true) == 5 && fixture.seat(1)[0x34] == 4 && fixture.seat(3)[0x34] == 4, "the original counts on");
+    with_hooks(image, rf::multiplayer_start_countdown::hooks_at(address(image.base)), [&] {
+        for (int ready = 0; ready < 14; ++ready) {
+            const bool counting = ready >= 2 && ready < 12;
+            lobby_host = true; room(static_cast<byte>(ready));
+            check(leave(L"anna") == (counting ? 1 : ready) && fixture.sent.size() == (counting ? 1u : 0u) && fixture.evaluated() == (counting ? 1 : 0), "host calls it off");
+            room(static_cast<byte>(ready));
+            check(leave(L"nobody") == ready && fixture.sent.empty(), "nobody left");
+            check(leave(L"anna", true) == ready && fixture.sent.empty() && fixture.seat(1)[0x34] == 4, "own kick stays native");
+            lobby_host = false; room(static_cast<byte>(ready));
+            check(leave(L"anna") == ready && fixture.sent.empty(), "a guest leaves it to the host");
+        }
+    });
+
+    // Guest "bert" takes back Ready after the host decided to start.
+    const auto hooks = rf::multiplayer_start_countdown::hooks_at(address(image.base));
+    const LobbyText own(L"bert");
+    std::memcpy(&fixture.own[0x2c], &own, sizeof own);
+    const auto update = [&](bool all_ready) {
+        fixture.evaluated() = 0;
+        safetyhook::Context context{};
+        context.edi = fixture.seat(0)[0x3a];
+        context.esi = address(fixture.window.data());
+        call(hooks, "countdown_state", context);
+        if (context.edi <= 1) return;
+        context.eax = all_ready;
+        call(hooks, "countdown_ready_result", context);
+        check(context.eip == 0 && context.eax == static_cast<std::uint32_t>(all_ready), "native continuation");
+    };
+    const auto signal = [&](unsigned flags) {
+        std::array<std::uint32_t, 12> peer{};
+        peer[0x20 / 4] = flags;
+        safetyhook::Context context{};
+        context.eax = address(peer.data());
+        call(hooks, "countdown_host_loads", context);
+    };
+    const auto too_late = [&](bool changed, unsigned sender) {
+        room(1); update(false);
+        room(2); update(true);
+        fixture.seat(0)[0x3a] = 12;
+        fixture.seat(3)[0x3a] = 0;
+        if (changed) { fixture.seat(3)[0x35] = 99; fixture.window[0x33ac + 3] = 1; }
+        update(false);
+        check(fixture.sent.empty() && fixture.seat(3)[0x3a] == 0, "waits until the host loads");
+        signal(sender);
+    };
+    too_late(false, 1);
+    check(fixture.evaluated() == 1, "evaluates the lobby again");
+    update(false);
+    check(fixture.seat(3)[0x3a] == 1 && fixture.sent == std::vector{3} && fixture.evaluated() == 1, "follows the start");
+    update(true); fixture.seat(3)[0x3a] = 0; update(false);
+    check(fixture.seat(3)[0x3a] == 0, "only once per start");
+    too_late(true, 1); update(false);
+    check(fixture.seat(3)[0x35] == 31 && fixture.window[0x33ac + 3] == 0 && fixture.seat(3)[0x3a] == 0, "takes later choices back first");
+    update(false);
+    check(fixture.seat(3)[0x3a] == 1, "then follows");
+    for (unsigned sender : {0u, 4u, 5u}) { too_late(false, sender); update(false); check(fixture.seat(3)[0x3a] == 0, "only the host's signal counts"); }
+    too_late(false, 1); fixture.sit(1, L"carl", 1); update(false);
+    check(fixture.seat(3)[0x3a] == 0, "never into another room");
+    // The host answers the late message with 1 although it already loads. Its signal may come before or after that.
+    for (const bool signal_first : {true, false}) {
+        too_late(false, signal_first ? 1 : 0);
+        fixture.seat(0)[0x3a] = 1;
+        if (!signal_first) {
+            update(false);
+            check(fixture.seat(0)[0x3a] == 1 && fixture.sent.empty(), "a withdrawn start waits for the host's signal");
+            signal(1);
+            check(fixture.evaluated() == 1, "evaluates a withdrawn start again");
+        }
+        update(false);
+        check(fixture.seat(0)[0x3a] == 12 && fixture.seat(3)[0x3a] == 1 && fixture.sent == std::vector{3}, "follows a host that already loads");
+        fixture.seat(0)[0x3a] = 1; update(true);
+        check(fixture.seat(0)[0x3a] == 12 && fixture.sent.size() == 1, "stays with the start");
+    }
+    too_late(false, 0); fixture.seat(0)[0x3a] = 1; update(false);
+    fixture.seat(3)[0x3a] = 1; fixture.seat(0)[0x3a] = 2; update(true); signal(1); fixture.seat(0)[0x3a] = 1; update(false);
+    check(fixture.seat(0)[0x3a] == 1 && fixture.sent.empty(), "a new countdown forgets a called off start");
+    lobby_host = true; too_late(false, 1); update(false);
+    check(fixture.seat(3)[0x3a] == 0, "the host never follows");
+}
+
+using Corner = std::pair<int, std::uint32_t>;           // part and address of the vertex
+struct Uploaded { std::uint32_t vertices; std::vector<std::uint16_t> indices; };
+std::map<std::uint32_t, Uploaded> uploaded;
+std::vector<Corner> drawn;
+int tree_calls, unbound;
+struct ShadowCall { std::array<std::uint32_t, 3> data; int vertices, indices; };
+std::vector<ShadowCall> shadow_calls;
+int __fastcall unbind(void*, void*, void* buffer) { check(!buffer, "no buffer"); ++unbound; return 0; }
+
+int __fastcall fake_trees(void*, void*, int* data) {
+    ++tree_calls;
+    const bool fresh = data[0x128 / 4] || data[0x12c / 4];
+    for (int part = 0; part < 7; ++part) {
+        auto* vertices = data + (0x3b4 + 0x20 * part) / 4;
+        auto* indices = data + (0x504 + 0x1c * part) / 4;
+        int& buffer = data[(0x494 + 8 * part + 4) / 4];
+        if (!indices[1]) continue;
+        auto& stored = uploaded[address(&buffer)];
+        if (fresh || !buffer) {
+            const auto* first = reinterpret_cast<const std::uint16_t*>(indices[4]);
+            stored = {static_cast<std::uint32_t>(vertices[0]), {first, first + indices[1]}};
+            buffer = 1;
+        }
+        check(vertices[1] <= 65536 && static_cast<int>(stored.indices.size()) == indices[1], "tree batch");
+        for (auto index : stored.indices) {
+            check(index < vertices[1], "vertex of this batch");
+            drawn.emplace_back(part, stored.vertices + index * vertices[5] * 4u);
+        }
+    }
+    data[0x128 / 4] = data[0x12c / 4] = 0;
+    return 0;
+}
+int __fastcall fake_shadows(void*, void*, byte* data) {
+    ShadowCall seen{};
+    int** packets[]{reinterpret_cast<int**>(data + 0x0c), reinterpret_cast<int**>(data + 0x20), reinterpret_cast<int**>(data + 0x28)};
+    auto* indices = *reinterpret_cast<int**>(data + 0x30);
+    for (int i = 0; i < 3; ++i) { seen.data[i] = (*packets[i])[6]; seen.vertices = (*packets[i])[3]; }
+    seen.indices = indices[3];
+    shadow_calls.push_back(seen);
+    if (data[0x92] & 4) { for (auto* packet : packets) (*packet)[3] = 0; indices[3] = 0; }
+    return 0;
+}
+
+void woods(Image& image) {
+    image.code(0x522359, {0x5d});                       // pop ebp
+    image.jump(0x52235a, reinterpret_cast<void*>(fake_trees));
+    replace_body(image, 0x523fd5, reinterpret_cast<void*>(fake_shadows));
+    std::array<void*, 0x64 / 4> table{};
+    table[0x60 / 4] = reinterpret_cast<void*>(unbind);
+    void* card[1]{table.data()};
+    image.at<void*>(0x80aeac) = card;
+    const auto draw_trees = reinterpret_cast<int (__fastcall*)(void*, void*, int*)>(image.base + 0x522350);
+    const auto draw_shadows = reinterpret_cast<int (__fastcall*)(void*, void*, byte*)>(image.base + 0x523fd0);
+    with_hooks(image, rf::large_woods::hooks_at(address(image.base)), [&] {
+        std::vector<int> data(0x848 / 4), other;
+        std::vector<std::vector<std::uint16_t>> indices(7);
+        std::vector<Corner> expected;
+        // Trees with 5 to 24 corners each; every triangle stays inside its tree, as in the game.
+        const auto plant = [&](int part, int total) {
+            const int stride = 6 + part;
+            const std::uint32_t start = 0x10000000u * (part + 1);
+            auto* vertices = &data[(0x3b4 + 0x20 * part) / 4];
+            indices[part].clear();
+            for (int first = 0, tree = 0; first + 24 <= total; ++tree) {
+                const int corners = 5 + tree * 7 % 20;
+                for (int i = 2; i < corners; ++i) for (int corner : {0, i, i - 1}) {
+                    indices[part].push_back(static_cast<std::uint16_t>(first + corner));
+                    expected.emplace_back(part, start + (first + corner) * stride * 4u);
+                }
+                first += corners;
+            }
+            vertices[0] = static_cast<int>(start); vertices[1] = total; vertices[5] = stride;
+            data[(0x504 + 0x1c * part) / 4 + 1] = static_cast<int>(indices[part].size());
+            data[(0x504 + 0x1c * part) / 4 + 4] = static_cast<int>(address(indices[part].data()));
+        };
+        const auto draw = [&](std::vector<int>& target, int calls, const char* what) {
+            drawn.clear(); tree_calls = 0;
+            check(draw_trees(nullptr, nullptr, target.data()) == 0 && drawn == expected && tree_calls == calls, what);
+        };
+        for (int part = 0; part < 7; ++part) data[(0x494 + 8 * part) / 4] = 0x1234;   // class of the holder, always set
+        data[0x128 / 4] = data[0x12c / 4] = 1;
+        plant(0, 4000); plant(3, 60000);
+        draw(data, 1, "small woods stay native");
+        expected.clear(); data[0x128 / 4] = data[0x12c / 4] = 1;
+        plant(0, 4000); plant(3, 200000); plant(5, 70000);
+        draw(data, 7, "large woods");
+        check(unbound == 1, "index buffer released once");
+        draw(data, 7, "unchanged view uses the kept buffers");
+        check(unbound == 1 && uploaded.size() == 9, "nothing uploaded again");
+        other = data;
+        for (int part = 0; part < 7; ++part) other[(0x494 + 8 * part + 4) / 4] = 0;
+        draw(other, 7, "another detail level gets its own plan");
+        draw(data, 7, "and back");
+        expected.clear(); data[0x128 / 4] = data[0x12c / 4] = 1;
+        plant(0, 4000); plant(3, 65536); plant(5, 100);
+        draw(data, 1, "back to small woods");
+
+        std::array<std::array<int, 8>, 4> packet{};
+        std::array<byte, 0x94> list{};
+        for (int i = 0; i < 4; ++i) *reinterpret_cast<int**>(&list[std::array{0x0c, 0x20, 0x28, 0x30}[i]]) = packet[i].data();
+        const std::array sizes{12, 8, 4};
+        for (int empties : {0, 4}) for (int shadows : {1, 4095, 4096, 8190, 8191, 20000}) {
+            list[0x92] = static_cast<byte>(empties);
+            for (int i = 0; i < 4; ++i) { packet[i][3] = i < 3 ? shadows * 4 : shadows * 6; packet[i][6] = 0x1000000 * (i + 1); }
+            shadow_calls.clear();
+            draw_shadows(nullptr, nullptr, list.data());
+            int seen = 0;
+            for (const auto& one : shadow_calls) {
+                check(one.vertices <= 0x3fff && one.indices == one.vertices / 4 * 6, "shadow batch");
+                for (int i = 0; i < 3; ++i) check(one.data[i] == 0x1000000u * (i + 1) + static_cast<unsigned>(seen * sizes[i]), "shadow data");
+                seen += one.vertices;
+            }
+            check(seen == shadows * 4 && static_cast<int>(shadow_calls.size()) == (shadows + 4094) / 4095, "all shadows once");
+            for (int i = 0; i < 4; ++i)
+                check(packet[i][3] == (empties ? 0 : i < 3 ? shadows * 4 : shadows * 6) && packet[i][6] == 0x1000000 * (i + 1), "lists restored");
+        }
+    });
+}
+
+__declspec(naked) int __cdecl gzip_call(void*, void*, std::uintptr_t, std::uintptr_t, const void*) {
+    __asm {
+        mov ecx, dword ptr [esp + 8]
+        mov edx, dword ptr [esp + 12]
+        push dword ptr [esp + 20]
+        push dword ptr [esp + 20]
+        call dword ptr [esp + 12]
+        add esp, 8
+        ret
+    }
+}
+std::size_t (__cdecl* real_fread)(void*, std::size_t, std::size_t, void*);
+std::size_t bytes_read;
+std::size_t __cdecl counted_fread(void* target, std::size_t size, std::size_t count, void* file) {
+    const auto result = real_fread(target, size, count, file);
+    bytes_read += result * size;
+    return result;
+}
+
+void replay(Image& image) {
+    auto runtime = image.bind_runtime();
+    real_fread = reinterpret_cast<decltype(real_fread)>(*runtime.at("fread"));
+    *runtime.at("fread") = reinterpret_cast<void*>(counted_fread);
+    // A gzip file of stored blocks: no compressor needed, and the original reader checks length and checksum.
+    std::vector<byte> content(90001), file{0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0};
+    std::uint32_t random = 12345, sum = ~0u;
+    const auto roll = [&](std::uint32_t limit) { random = random * 1664525 + 1013904223; return (random >> 8) % limit; };
+    for (auto& value : content) {
+        value = static_cast<byte>(roll(256));
+        sum ^= value;
+        for (int i = 0; i < 8; ++i) sum = sum >> 1 ^ (sum & 1 ? 0xedb88320u : 0);
+    }
+    const auto put = [&](std::uint32_t value, int bytes) { for (int i = 0; i < bytes; ++i) file.push_back(static_cast<byte>(value >> 8 * i)); };
+    for (std::size_t at = 0; at < content.size();) {
+        const auto size = static_cast<std::uint32_t>(std::min<std::size_t>(content.size() - at, 7000));
+        file.push_back(at + size == content.size());
+        put(size, 2); put(~size, 2);
+        file.insert(file.end(), content.begin() + at, content.begin() + at + size);
+        at += size;
+    }
+    put(~sum, 4); put(static_cast<std::uint32_t>(content.size()), 4);
+    const auto folder = std::filesystem::temp_directory_path();
+    const auto packed = folder / ("ronfixes_replay_" + std::to_string(GetCurrentProcessId()) + ".gz");
+    const auto plain = folder / ("ronfixes_replay_" + std::to_string(GetCurrentProcessId()) + ".bin");
+    std::ofstream(packed, std::ios::binary).write(reinterpret_cast<const char*>(file.data()), file.size());
+    std::ofstream(plain, std::ios::binary).write(reinterpret_cast<const char*>(content.data()), content.size());
+
+    struct Step { int result, position, end; std::vector<byte> bytes; bool operator==(const Step&) const = default; };
+    struct Reader {
+        Image& image;
+        int* stream;
+        std::vector<Step> steps;
+        Reader(Image& target, const std::filesystem::path& path) : image(target) {
+            stream = reinterpret_cast<int*>(gzip_call(image.base + 0x108b00, const_cast<wchar_t*>(path.c_str()),
+                                                      address(L"rb"), address("rb"), path.c_str()));
+            check(stream, "open recording");
+        }
+        ~Reader() { gzip_call(image.base + 0x109090, stream, 0, 0, nullptr); }
+        int seek(int offset, int origin) { return gzip_call(image.base + 0x1094b0, stream, static_cast<std::uintptr_t>(offset), origin, nullptr); }
+        void note(int result, std::vector<byte> bytes = {}) {
+            const int position = seek(0, 1);
+            steps.push_back({result, position, stream[15], std::move(bytes)});
+        }
+        int read(int size) {
+            std::vector<byte> bytes(static_cast<std::size_t>(size) + 1, 0xa5);
+            const int result = gzip_call(image.base + 0x109140, stream, address(bytes.data()), size, nullptr);
+            note(result, std::move(bytes));
+            return result;
+        }
+        void move(int offset, int origin) { note(seek(offset, origin)); }
+    };
+    // The pattern of RecordGame::read_package: read the due time, step back until it is reached, then read the package.
+    const auto play = [&](const std::filesystem::path& path) {
+        Reader reader(image, path);
+        for (int size = 1; reader.read(4) == 4; size = size * 5 % 611) {
+            for (int wait = 0; wait < 3; ++wait) { reader.move(-4, 1); reader.read(4); }
+            reader.read(4); reader.move(-8, 1); reader.read(8);
+            reader.read(size);
+        }
+        reader.move(-4, 1); reader.read(4); reader.read(4);
+        return std::move(reader.steps);
+    };
+    const auto wander = [&](const std::filesystem::path& path) {
+        Reader reader(image, path);
+        random = 777;
+        for (int i = 0; i < 1500; ++i) switch (roll(8)) {
+            case 0: case 1: case 2: reader.read(static_cast<int>(roll(12))); break;
+            case 3: reader.read(static_cast<int>(roll(900))); break;
+            case 4: case 5: reader.move(-static_cast<int>(roll(12)), 1); break;
+            case 6: reader.move(static_cast<int>(roll(6)), 1); break;
+            default: if (roll(12) == 0) reader.move(static_cast<int>(roll(90100)), 0); else reader.read(4);
+        }
+        reader.move(89990, 0); reader.read(20); reader.move(-3, 1); reader.read(2); reader.read(9); reader.move(-20, 1); reader.read(30);
+        return std::move(reader.steps);
+    };
+    const auto all = [&] {
+        bytes_read = 0;
+        auto a = play(packed);
+        const auto cost = bytes_read;
+        return std::tuple{std::move(a), wander(packed), play(plain), wander(plain), cost};
+    };
+    const auto native = all();
+    with_hooks(image, rf::replay_fast_read::hooks_at(address(image.base)), [&] {
+        const auto fixed = all();
+        check(std::get<0>(fixed) == std::get<0>(native), "playback pattern");
+        check(std::get<1>(fixed) == std::get<1>(native), "free movement");
+        check(std::get<2>(fixed) == std::get<2>(native) && std::get<3>(fixed) == std::get<3>(native), "uncompressed file");
+        std::cout << "bytes read for " << file.size() << ": original " << std::get<4>(native) << ", fixed " << std::get<4>(fixed) << '\n';
+        check(std::get<4>(fixed) == file.size() && std::get<4>(native) > 50 * file.size(), "unpacked once");
+    });
+    std::filesystem::remove(packed);
+    std::filesystem::remove(plain);
+}
 }
 
 int main(int argc, char** argv) {
@@ -504,7 +1149,9 @@ int main(int argc, char** argv) {
             {"random_start_spread", {random_starts}}, {"recording_shutdown", {recording}},
             {"sound_path_lifetime", {sound, "dssl.dll"}}, {"display_mode_index", {display, "d3dgl.dll"}},
             {"multiplayer_boot_pending", {boot}}, {"multiplayer_lobby_window_guard", {lobby}}, {"multiplayer_team_rules", {teams}},
-            {"multiplayer_package_guard", {packages}}, {"multiplayer_login_wait", {login}}};
+            {"multiplayer_package_guard", {packages}}, {"multiplayer_login_wait", {login}},
+            {"multiplayer_drop_turn", {drop_turn}}, {"multiplayer_room_values", {room_values}},
+            {"multiplayer_start_countdown", {countdown}}, {"large_woods", {woods}}, {"replay_fast_read", {replay}}};
         const std::filesystem::path game(argv[2]);
         const auto& selected = cases.at(argv[1]);
         const auto identity = rf::inspect_binary(game / "riseofnations.exe");

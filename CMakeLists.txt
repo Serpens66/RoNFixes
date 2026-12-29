@@ -45,7 +45,10 @@ target_sources(ronfixes_fix_common PRIVATE
 target_sources(ronfixes_fix_common PRIVATE
   src/fixes/multiplayer_boot_pending/module.cpp
   src/fixes/multiplayer_lobby_window_guard/module.cpp src/fixes/multiplayer_team_rules/module.cpp
-  src/fixes/multiplayer_package_guard/module.cpp src/fixes/multiplayer_login_wait/module.cpp)
+  src/fixes/multiplayer_package_guard/module.cpp src/fixes/multiplayer_login_wait/module.cpp
+  src/fixes/multiplayer_drop_turn/module.cpp src/fixes/multiplayer_room_values/module.cpp
+  src/fixes/multiplayer_start_countdown/module.cpp
+  src/fixes/large_woods/module.cpp src/fixes/replay_fast_read/module.cpp)
 target_include_directories(ronfixes_fix_common PUBLIC src)
 
 function(ronfixes_plugin id source)
@@ -78,6 +81,8 @@ ronfixes_standalone_fix(single_collector single_collector hooks 1)
 ronfixes_standalone_fix(random_start_spread random_start_spread hooks 1)
 ronfixes_standalone_fix(capital_move_notice capital_move_notice hooks 0)
 ronfixes_standalone_fix(recording_shutdown recording_shutdown hooks 0)
+ronfixes_standalone_fix(large_woods large_woods hooks 0)
+ronfixes_standalone_fix(replay_fast_read replay_fast_read hooks 0)
 ronfixes_plugin(offmap_lookup src/fixes/offmap_lookup/plugin.cpp)
 ronfixes_plugin(chinese_assimilation src/fixes/chinese_assimilation/plugin.cpp)
 ronfixes_plugin(sound_path_lifetime src/fixes/sound_path_lifetime/plugin.cpp)
@@ -230,7 +235,8 @@ if(BUILD_TESTING)
     target_link_options(RoNFixesIronFindingsTests PRIVATE "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
     foreach(case IN ITEMS offmap_lookup missing_gather_target persian_capitals nomad_attrition capital_move_notice
         single_collector random_start_spread recording_shutdown sound_path_lifetime display_mode_index
-        multiplayer_boot_pending multiplayer_lobby_window_guard multiplayer_team_rules multiplayer_package_guard multiplayer_login_wait)
+        multiplayer_boot_pending multiplayer_lobby_window_guard multiplayer_team_rules multiplayer_package_guard multiplayer_login_wait
+        multiplayer_drop_turn multiplayer_room_values multiplayer_start_countdown large_woods replay_fast_read)
       add_test(NAME "${case}" COMMAND RoNFixesIronFindingsTests "${case}" "${RONFIXES_GAME_DIR}")
       set_tests_properties("${case}" PROPERTIES LABELS "game")
     endforeach()
